@@ -497,8 +497,12 @@ class StalkerClient(private val httpClient: OkHttpClient) {
             cleaned = "http://$cleaned"
         }
         return when {
+            cleaned.endsWith("/portal.php", ignoreCase = true) -> cleaned
             cleaned.endsWith(".php", ignoreCase = true) -> cleaned
-            cleaned.endsWith("/c", ignoreCase = true) -> cleaned.dropLast(2) + "/portal.php"
+            // The common MAG portal base is /c/; keep that path segment.
+            // Removing it routes requests to the host root and breaks portals
+            // that serve their API from /c/portal.php.
+            cleaned.endsWith("/c", ignoreCase = true) -> "$cleaned/portal.php"
             else -> "$cleaned/portal.php"
         }
     }
