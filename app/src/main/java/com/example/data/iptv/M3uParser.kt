@@ -5,6 +5,7 @@ import com.example.data.local.VodItemEntity
 import com.example.data.model.ChannelSection
 import com.example.data.model.VodType
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import java.util.Locale
 
 data class M3uParseResult(
     val channels: List<ChannelEntity>,
