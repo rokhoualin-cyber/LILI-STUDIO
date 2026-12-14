@@ -26,9 +26,8 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
+      # GitHub-hosted Ubuntu runners already include the Android SDK.
+      # Avoid setup-android's default attempt to install the obsolete "tools" package.
       - name: Validate unit tests and debug APK
         run: |
           chmod +x ./gradlew
