@@ -30,9 +30,6 @@ object M3uParser {
     private val movieKeywords = listOf(
         "film", "films", "movie", "movies", "vod", "cinema", "cinéma", "box office", "4k movies"
     )
-    private val seriesKeywords = listOf(
-        "serie", "series", "séries", "tv show", "shows", "netflix", "disney+", "prime video", "apple tv"
-    )
     private val adultKeywords = listOf(
         "adult", "adults", "xxx", "18+", "+18", "erotic", "érotique", "for adults", "porn"
     )
