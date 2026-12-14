@@ -375,13 +375,21 @@ class StalkerClient(private val httpClient: OkHttpClient) {
             data.forEach { elem ->
                 val item = elem as? JsonObject ?: return@forEach
                 val id = item.str("id")?.takeIf { it.isNotBlank() } ?: return@forEach
-                if (allItems.putIfAbsent(id, item) == null) added++
+                if (!allItems.containsKey(id)) {
+                    allItems[id] = item
+                    added++
+                }
             }
 
             if (data.isEmpty()) break
-            if (expectedTotal != null && allItems.size >= expectedTotal!!) break
-            val effectivePageSize = pageSize ?: data.size
-            if (data.size < effectivePageSize || added == 0) break
+            val total = expectedTotal
+            if (total != null) {
+                if (allItems.size >= total) break
+            } else {
+                val effectivePageSize = pageSize ?: data.size
+                if (data.size < effectivePageSize) break
+            }
+            if (added == 0) break
             page++
         }
 
