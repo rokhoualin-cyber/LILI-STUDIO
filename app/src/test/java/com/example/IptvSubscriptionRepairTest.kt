@@ -550,6 +550,7 @@ class IptvSubscriptionRepairTest {
     @Test
     fun `stalker loads every paginated vod page and keeps unique items`() = runBlocking {
         val requestedPages = mutableListOf<Int>()
+        val requestedPaths = mutableListOf<String>()
         val (socket, stop) = startMockHttpServer { _, path, _ ->
             when {
                 path.contains("action=handshake") ->
@@ -561,6 +562,7 @@ class IptvSubscriptionRepairTest {
                 path.contains("action=get_all_channels") ->
                     MockHttpResponse(body = """{"js":{"data":[{"id":"live-1","name":"Live test","cmd":"http://stream.test/live"}]}}""")
                 path.contains("action=get_ordered_list") -> {
+                    requestedPaths += path
                     val page = Regex("[?&]p=(\\d+)").find(path)?.groupValues?.get(1)?.toInt() ?: 1
                     requestedPages += page
                     if (page == 1) {
@@ -576,6 +578,7 @@ class IptvSubscriptionRepairTest {
             val client = StalkerClient(OkHttpClient.Builder().readTimeout(5, TimeUnit.SECONDS).build())
             val result = client.syncPortal(91L, "http://127.0.0.1:${socket.localPort}/c/", "00:1A:79:AA:BB:CC")
             assertEquals(listOf(1, 2), requestedPages)
+            assertTrue("Stalker /c/ portal prefix must be preserved", requestedPaths.all { it.startsWith("/c/portal.php?") })
             assertEquals(3, result.vodItems.size)
             assertEquals(listOf("movie-1", "movie-2", "movie-3"), result.vodItems.map { it.externalId })
             assertTrue(result.vodItems.all { it.subscriptionId == 91L })
