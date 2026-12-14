@@ -168,8 +168,8 @@ class IptvSubscriptionRepairTest {
             assertEquals("Sans expiration", decision.expirationLabel)
         }
 
-        // Server says Expired + auth=0, but exp_date is missing/zero/malformed -> must NOT reject
-        assertTrue(XtreamClient.evaluateAccount("0", "Expired", null, "1", now).accepted)
+        // Explicit auth=0 is a server rejection even when expiry is missing.
+        assertFalse(XtreamClient.evaluateAccount("0", "Expired", null, "1", now).accepted)
         assertTrue(XtreamClient.evaluateAccount("1", "Expired", "0", "1", now).accepted)
         assertTrue(XtreamClient.evaluateAccount("1", "Expired", "bad-date", "1", now).accepted)
 
