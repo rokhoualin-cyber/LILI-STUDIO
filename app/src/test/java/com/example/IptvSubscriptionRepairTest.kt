@@ -692,10 +692,10 @@ class IptvSubscriptionRepairTest {
                     requestedPaths += path
                     val page = Regex("[?&]p=(\\d+)").find(path)?.groupValues?.get(1)?.toInt() ?: 1
                     requestedPages += page
-                    if (page == 1) {
-                        MockHttpResponse(body = """{"js":{"total_items":"3","max_page_items":"2","data":[{"id":"movie-1","name":"Film 1","cmd":"ffmpeg http://stream.test/1"},{"id":"movie-2","name":"Film 2","cmd":"ffmpeg http://stream.test/2"}]}}""")
-                    } else {
-                        MockHttpResponse(body = """{"js":{"total_items":"3","max_page_items":"2","data":[{"id":"movie-3","name":"Film 3","cmd":"ffmpeg http://stream.test/3"}]}}""")
+                    when (page) {
+                        1 -> MockHttpResponse(body = """{"js":{"total_items":"3","max_page_items":"2","data":[{"id":"movie-1","name":"Film 1","cmd":"ffmpeg http://stream.test/1"},{"id":"movie-2","name":"Film 2","cmd":"ffmpeg http://stream.test/2"}]}}""")
+                        2 -> MockHttpResponse(body = """{"js":{"total_items":"3","max_page_items":"2","data":[{"id":"movie-3","name":"Film 3","cmd":"ffmpeg http://stream.test/3"}]}}""")
+                        else -> MockHttpResponse(body = """{"js":{"data":[]}}""")
                     }
                 }
                 else -> MockHttpResponse(body = """{}""")
@@ -704,7 +704,7 @@ class IptvSubscriptionRepairTest {
         try {
             val client = StalkerClient(OkHttpClient.Builder().readTimeout(5, TimeUnit.SECONDS).build())
             val result = client.syncPortal(91L, "http://127.0.0.1:${socket.localPort}/c/", "00:1A:79:AA:BB:CC")
-            assertEquals(listOf(1, 2), requestedPages)
+            assertEquals(listOf(1, 2, 3), requestedPages)
             assertTrue("Stalker /c/ portal prefix must be preserved", requestedPaths.all { it.startsWith("/c/portal.php?") })
             assertEquals(3, result.vodItems.size)
             assertEquals(listOf("movie-1", "movie-2", "movie-3"), result.vodItems.map { it.externalId })
@@ -729,10 +729,10 @@ class IptvSubscriptionRepairTest {
                 path.contains("action=get_ordered_list") && path.contains("season_id=season-2") -> {
                     val page = Regex("[?&]p=(\\d+)").find(path)?.groupValues?.get(1)?.toInt() ?: 1
                     requestedEpisodePages += page
-                    if (page == 1) {
-                        MockHttpResponse(body = """{"js":{"total_items":"3","max_page_items":"2","data":[{"id":"ep-1","series_number":"1","name":"Episode 1","cmd":"/vod/1.mkv"},{"id":"ep-2","series_number":"2","name":"Episode 2","cmd":"/vod/2.mkv"}]}}""")
-                    } else {
-                        MockHttpResponse(body = """{"js":{"total_items":"3","max_page_items":"2","data":[{"id":"ep-3","series_number":"3","name":"Episode 3","cmd":"/vod/3.mkv"}]}}""")
+                    when (page) {
+                        1 -> MockHttpResponse(body = """{"js":{"total_items":"3","max_page_items":"2","data":[{"id":"ep-1","series_number":"1","name":"Episode 1","cmd":"/vod/1.mkv"},{"id":"ep-2","series_number":"2","name":"Episode 2","cmd":"/vod/2.mkv"}]}}""")
+                        2 -> MockHttpResponse(body = """{"js":{"total_items":"3","max_page_items":"2","data":[{"id":"ep-3","series_number":"3","name":"Episode 3","cmd":"/vod/3.mkv"}]}}""")
+                        else -> MockHttpResponse(body = """{"js":{"data":[]}}""")
                     }
                 }
                 else -> MockHttpResponse(body = """{}""")
@@ -746,7 +746,7 @@ class IptvSubscriptionRepairTest {
                 "00:1A:79:AA:BB:CC",
                 "series-2"
             )
-            assertEquals(listOf(1, 2), requestedEpisodePages)
+            assertEquals(listOf(1, 2, 3), requestedEpisodePages)
             assertEquals(3, episodes.size)
             assertEquals(listOf(1, 2, 3), episodes.map { it.episodeNumber })
             assertTrue(episodes.all { it.seasonNumber == 2 && it.subscriptionId == 92L })
@@ -800,10 +800,10 @@ class IptvSubscriptionRepairTest {
                 path.contains("action=get_all_channels") -> {
                     val page = Regex("[?&]p=(\\d+)").find(path)?.groupValues?.get(1)?.toInt() ?: 1
                     requestedPages += page
-                    if (page == 1) {
-                        MockHttpResponse(body = """{"js":{"total_items":"3","max_page_items":"2","data":[{"id":"live-1","name":"Channel 1","cmd":"http://stream.test/1"},{"id":"live-2","name":"Channel 2","cmd":"http://stream.test/2"}]}}""")
-                    } else {
-                        MockHttpResponse(body = """{"js":{"total_items":"3","max_page_items":"2","data":[{"id":"live-3","name":"Channel 3","cmd":"http://stream.test/3"}]}}""")
+                    when (page) {
+                        1 -> MockHttpResponse(body = """{"js":{"total_items":"3","max_page_items":"2","data":[{"id":"live-1","name":"Channel 1","cmd":"http://stream.test/1"},{"id":"live-2","name":"Channel 2","cmd":"http://stream.test/2"}]}}""")
+                        2 -> MockHttpResponse(body = """{"js":{"total_items":"3","max_page_items":"2","data":[{"id":"live-3","name":"Channel 3","cmd":"http://stream.test/3"}]}}""")
+                        else -> MockHttpResponse(body = """{"js":{"data":[]}}""")
                     }
                 }
                 path.contains("action=get_ordered_list") ->
