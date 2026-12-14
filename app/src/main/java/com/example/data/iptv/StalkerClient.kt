@@ -253,9 +253,20 @@ class StalkerClient(private val httpClient: OkHttpClient) {
 
     private suspend fun verifyProfileNonFatal(endpoint: String, mac: String, token: String) {
         val url = "$endpoint?type=stb&action=get_profile&hd=1&ver=ImageDescription%3A%200.2.18-r14-pub-250&num_banks=2&sn=0000000000000&stb_type=MAG250&client_type=STB&JsHttpRequest=1-xml"
-        val profile = runCatching {
+        val profile = try {
             callStalkerStrict(url, mac, token, contextLabel = "profil Stalker", maxAttempts = 1)
-        }.getOrNull() ?: return
+        } catch (e: Exception) {
+            // Some portals do not implement get_profile. Do not hide an explicit
+            // authentication denial, a blocked account, or cancellation.
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            val message = e.message.orEmpty()
+            if (message.contains("HTTP 401") ||
+                message.contains("HTTP 403") ||
+                message.contains("Authentification Stalker refusée", ignoreCase = true) ||
+                message.contains("bloqué", ignoreCase = true)
+            ) throw e
+            return
+        }
         val js = profile["js"] as? JsonObject ?: return
         if (js.str("blocked") == "1") {
             val msg = js.str("msg").orEmpty().ifBlank { "Compte Stalker bloqué par le fournisseur." }
@@ -339,7 +350,7 @@ class StalkerClient(private val httpClient: OkHttpClient) {
             is JsonObject -> jsElem["data"] as? JsonArray
             is JsonArray -> jsElem
             else -> null
-        } ?: return emptyList()
+        } ?: error("Réponse Stalker invalide lors du chargement VOD : liste de contenus absente.")
 
         return data.mapIndexedNotNull { idx, elem ->
             val item = elem as? JsonObject ?: return@mapIndexedNotNull null
