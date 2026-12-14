@@ -76,6 +76,7 @@ import com.example.qr.QrCodeUtils
 import com.example.ui.components.liliFocusableCard
 import com.example.ui.theme.LiliTheme
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 @Composable
 fun AddSubscriptionDialog(
@@ -493,7 +494,7 @@ fun QrScannerDialog(
     }
     var scanError by remember { mutableStateOf<String?>(null) }
     var manualText by remember { mutableStateOf("") }
-    var handled by remember { mutableStateOf(false) }
+    val handled = remember { AtomicBoolean(false) }
 
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -594,7 +595,7 @@ fun QrScannerDialog(
                                         .build()
                                     analysis.setAnalyzer(analysisExecutor) { imageProxy ->
                                         try {
-                                            if (!handled) {
+                                            if (!handled.get()) {
                                                 val plane = imageProxy.planes.firstOrNull()
                                                 if (plane != null) {
                                                     // CameraX Y planes are often padded. Copy using row/pixel
@@ -612,8 +613,7 @@ fun QrScannerDialog(
                                                     }
                                                     val text = QrCodeUtils.decodeQrFromYuv(bytes, width, height)
                                                     val draft = text?.let { QrCodeUtils.parseSubscriptionPayload(it) }
-                                                    if (draft != null && !handled) {
-                                                        handled = true
+                                                    if (draft != null && handled.compareAndSet(false, true)) {
                                                         previewView.post { onSubscriptionScanned(draft) }
                                                     }
                                                 }
