@@ -153,6 +153,7 @@ fun AddSubscriptionDialog(
                                     SubscriptionType.M3U -> "M3U"
                                     SubscriptionType.M3U8 -> "M3U8"
                                     SubscriptionType.STALKER -> "Stalker"
+                                    SubscriptionType.OTHER -> "OTT / STB"
                                 },
                                 style = MaterialTheme.typography.labelLarge,
                                 color = if (active) palette.background else palette.textPrimary,
@@ -178,12 +179,14 @@ fun AddSubscriptionDialog(
                         SubscriptionType.M3U -> "Lien de la playlist M3U"
                         SubscriptionType.M3U8 -> "Lien du flux M3U8"
                         SubscriptionType.STALKER -> "URL du portail Stalker"
+                        SubscriptionType.OTHER -> "URL ou lien OTT / STB / autre"
                     },
                     placeholder = when (selectedType) {
                         SubscriptionType.XTREAM -> "http://serveur.exemple:8080"
                         SubscriptionType.M3U -> "http://serveur.exemple/playlist.m3u"
                         SubscriptionType.M3U8 -> "https://exemple.com/live/stream.m3u8"
                         SubscriptionType.STALKER -> "http://portail.exemple/c/"
+                        SubscriptionType.OTHER -> "http://serveur.exemple ou lien fourni"
                     }
                 )
 
