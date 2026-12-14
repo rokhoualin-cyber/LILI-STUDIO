@@ -814,7 +814,7 @@ class IptvSubscriptionRepairTest {
         try {
             val client = StalkerClient(OkHttpClient.Builder().readTimeout(5, TimeUnit.SECONDS).build())
             val result = client.syncPortal(94L, "http://127.0.0.1:${socket.localPort}/c/", "00:1A:79:AA:BB:CC")
-            assertEquals(listOf(1, 2), requestedPages)
+            assertEquals(listOf(1, 2, 3), requestedPages)
             assertEquals(3, result.channels.size)
             assertEquals(listOf("live-1", "live-2", "live-3"), result.channels.map { it.externalId })
             assertTrue(result.channels.all { it.subscriptionId == 94L })
