@@ -211,14 +211,15 @@ class Lili8kEndToEndVerificationTest {
             val base = "http://127.0.0.1:${parsed.port}"
 
             // Verify mobile HTML portal responds 200
-            val getConn = (URL("$base/lili8k?t=test").openConnection() as HttpURLConnection)
+            val token = parsed.query.substringAfter("t=")
+            val getConn = (URL("$base/lili8k?t=$token").openConnection() as HttpURLConnection)
             assertEquals(200, getConn.responseCode)
             val html = getConn.inputStream.bufferedReader().readText()
             assertTrue(html.contains("LILI"))
             getConn.disconnect()
 
             // Verify POST /api/subscribe delivers SubscriptionDraft
-            val postConn = (URL("$base/api/subscribe").openConnection() as HttpURLConnection).apply {
+            val postConn = (URL("$base/api/subscribe?t=$token").openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json")
@@ -253,7 +254,7 @@ class Lili8kEndToEndVerificationTest {
             val encoded = QrCodeUtils.encodeSubscriptionPayload(sub)
             val decoded = QrCodeUtils.parseSubscriptionPayload(encoded)
             assertNotNull(decoded)
-            assertEquals(proto, decoded?.resolvedType())
+            assertEquals(proto.name, decoded?.type)
         }
 
         val pinHash = UserPreferencesRepository.hashPin("4826")
