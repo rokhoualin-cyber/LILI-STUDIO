@@ -216,6 +216,9 @@ class IptvSubscriptionRepairTest {
         assertEquals(SubscriptionType.M3U, draft("M3U Playlist").resolvedType())
         assertEquals(SubscriptionType.STALKER, draft("MAG Portal").resolvedType())
         assertEquals(SubscriptionType.STALKER, draft("Ministra").resolvedType())
+        assertEquals(SubscriptionType.OTHER, draft("OTT").resolvedType())
+        assertEquals(SubscriptionType.OTHER, draft("STB").resolvedType())
+        assertEquals(SubscriptionType.OTHER, draft("Unknown provider format").resolvedType())
     }
 
     // -------------------------------------------------------------------------
