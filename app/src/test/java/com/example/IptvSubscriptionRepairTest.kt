@@ -434,4 +434,62 @@ class IptvSubscriptionRepairTest {
             stopHtml()
         }
     }
-}
+
+
+    @Test
+    fun `stalker profile authorization denial is not swallowed as optional profile failure`() = runBlocking {
+        val (socket, stop) = startMockHttpServer { _, path, _ ->
+            when {
+                path.contains("action=handshake") ->
+                    MockHttpResponse(body = """{"js":{"token":"token"}}""")
+                path.contains("action=get_profile") ->
+                    MockHttpResponse(statusCode = 403, statusText = "Forbidden", body = "MAC blocked")
+                else ->
+                    MockHttpResponse(body = """{"js":{"data":[{"id":"1","name":"Channel","cmd":"http://stream.test/live"}]}}""")
+            }
+        }
+        try {
+            val client = StalkerClient(OkHttpClient.Builder().readTimeout(5, TimeUnit.SECONDS).build())
+            var thrown = false
+            try {
+                client.syncPortal(5L, "http://127.0.0.1:${socket.localPort}/c/", "00:1A:79:AA:BB:CC")
+            } catch (e: IllegalStateException) {
+                thrown = true
+                assertTrue(e.message.orEmpty().contains("403"))
+            }
+            assertTrue("Explicit Stalker profile HTTP 403 must reject the subscription", thrown)
+        } finally {
+            stop()
+        }
+    }
+
+    @Test
+    fun `stalker malformed vod catalog is not silently accepted as an empty catalog`() = runBlocking {
+        val (socket, stop) = startMockHttpServer { _, path, _ ->
+            when {
+                path.contains("action=handshake") ->
+                    MockHttpResponse(body = """{"js":{"token":"token"}}""")
+                path.contains("action=get_profile") ->
+                    MockHttpResponse(body = """{"js":{"blocked":"0"}}""")
+                path.contains("action=get_all_channels") ->
+                    MockHttpResponse(body = """{"js":{"data":[{"id":"1","name":"Channel","cmd":"http://stream.test/live"}]}}""")
+                path.contains("action=get_ordered_list") ->
+                    MockHttpResponse(body = """{"js":{"total_items":12}}""")
+                else -> MockHttpResponse(body = """{"js":[]}""")
+            }
+        }
+        try {
+            val client = StalkerClient(OkHttpClient.Builder().readTimeout(5, TimeUnit.SECONDS).build())
+            var thrown = false
+            try {
+                client.syncPortal(6L, "http://127.0.0.1:${socket.localPort}/c/", "00:1A:79:AA:BB:CC")
+            } catch (e: IllegalStateException) {
+                thrown = true
+                assertTrue(e.message.orEmpty().contains("VOD"))
+            }
+            assertTrue("Malformed Stalker VOD response must not be reported as a successful sync", thrown)
+        } finally {
+            stop()
+        }
+    }
+\n}\n
