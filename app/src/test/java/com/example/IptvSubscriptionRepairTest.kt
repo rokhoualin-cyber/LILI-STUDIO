@@ -635,4 +635,46 @@ class IptvSubscriptionRepairTest {
     }
 
 
+    @Test
+    fun `stalker loads all pages of every series season`() = runBlocking {
+        val requestedEpisodePages = mutableListOf<Int>()
+        val (socket, stop) = startMockHttpServer { _, path, _ ->
+            when {
+                path.contains("action=handshake") ->
+                    MockHttpResponse(body = """{"js":{"token":"series-token"}}""")
+                path.contains("action=get_profile") ->
+                    MockHttpResponse(body = """{"js":{"blocked":"0"}}""")
+                path.contains("action=get_ordered_list") && path.contains("movie_id=series-2") && !path.contains("season_id=") ->
+                    MockHttpResponse(body = """{"js":{"data":[{"id":"season-2","season_number":"2","is_season":"1","cmd":""}]}}""")
+                path.contains("action=get_ordered_list") && path.contains("season_id=season-2") -> {
+                    val page = Regex("[?&]p=(\\d+)").find(path)?.groupValues?.get(1)?.toInt() ?: 1
+                    requestedEpisodePages += page
+                    if (page == 1) {
+                        MockHttpResponse(body = """{"js":{"total_items":"3","max_page_items":"2","data":[{"id":"ep-1","series_number":"1","name":"Episode 1","cmd":"/vod/1.mkv"},{"id":"ep-2","series_number":"2","name":"Episode 2","cmd":"/vod/2.mkv"}]}}""")
+                    } else {
+                        MockHttpResponse(body = """{"js":{"total_items":"3","max_page_items":"2","data":[{"id":"ep-3","series_number":"3","name":"Episode 3","cmd":"/vod/3.mkv"}]}}""")
+                    }
+                }
+                else -> MockHttpResponse(body = """{}""")
+            }
+        }
+        try {
+            val client = StalkerClient(OkHttpClient.Builder().readTimeout(5, TimeUnit.SECONDS).build())
+            val episodes = client.fetchSeriesEpisodes(
+                92L,
+                "http://127.0.0.1:${socket.localPort}/c/",
+                "00:1A:79:AA:BB:CC",
+                "series-2"
+            )
+            assertEquals(listOf(1, 2), requestedEpisodePages)
+            assertEquals(3, episodes.size)
+            assertEquals(listOf(1, 2, 3), episodes.map { it.episodeNumber })
+            assertTrue(episodes.all { it.seasonNumber == 2 && it.subscriptionId == 92L })
+            assertEquals("/vod/3.mkv", StalkerClient.decodeEpisodeCommandUrl(episodes.last().streamUrl))
+        } finally {
+            stop()
+        }
+    }
+
+
 }
