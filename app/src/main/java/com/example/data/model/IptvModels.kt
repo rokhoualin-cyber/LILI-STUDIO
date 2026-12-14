@@ -6,7 +6,8 @@ enum class SubscriptionType(val labelFr: String) {
     XTREAM("Xtream Codes"),
     M3U("Playlist M3U"),
     M3U8("Flux M3U8"),
-    STALKER("Portail Stalker")
+    STALKER("Portail Stalker"),
+    OTHER("OTT / STB / Autre")
 }
 
 enum class ChannelSection {
@@ -47,7 +48,8 @@ data class SubscriptionDraft(
         "M3U", "M3U_URL", "M3U_PLAYLIST", "PLAYLIST", "URL" ->
             SubscriptionType.M3U
         // Keep legacy callers compatible when they supplied an empty/unspecified type.
-        else -> SubscriptionType.M3U
+        "OTT", "STB", "OTT_STB", "OTHER", "AUTRE", "UNKNOWN" -> SubscriptionType.OTHER
+        else -> SubscriptionType.OTHER
     }
 }
 
