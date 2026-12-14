@@ -149,7 +149,8 @@ object M3uParser {
             val group = pendingGroup.ifBlank { "Général" }
             val lowerGroup = group.lowercase()
             val lowerName = name.lowercase()
-            val lowerUrl = resolvedStreamUrl.lowercase()
+            // Ignore signed URL query strings/fragments when detecting media extensions.
+            val lowerUrl = resolvedStreamUrl.substringBefore('?').substringBefore('#').lowercase(Locale.ROOT)
 
             val isAdult = adultKeywords.any { lowerGroup.contains(it) || lowerName.contains(it) }
             val quality = detectQuality(name, resolvedStreamUrl)
