@@ -93,7 +93,7 @@ class M3uClient(private val httpClient: OkHttpClient) {
             try {
                 val req = Request.Builder()
                     .url(url)
-                    .header("User-Agent", "LILI8K-Player/1.0 (Android)")
+                    .header("User-Agent", "LILI-STUDIO-Player/1.0 (Android)")
                     .build()
                 httpClient.newCall(req).execute().use { resp ->
                     val code = resp.code
