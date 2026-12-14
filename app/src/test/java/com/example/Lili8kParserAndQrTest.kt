@@ -84,4 +84,41 @@ class Lili8kParserAndQrTest {
         assertNotNull(draft)
         assertEquals(SubscriptionType.M3U8, draft?.resolvedType())
     }
+
+    @Test
+    fun `qr payload roundtrip preserves stalker portal and mac address`() {
+        val sub = SubscriptionEntity(
+            id = 2L,
+            name = "Stalker Salon",
+            type = SubscriptionType.STALKER,
+            serverUrl = "http://portal.example/c/",
+            macAddress = "00:1A:79:12:34:56"
+        )
+
+        val decoded = QrCodeUtils.parseSubscriptionPayload(QrCodeUtils.encodeSubscriptionPayload(sub))
+
+        assertNotNull(decoded)
+        assertEquals("Stalker Salon", decoded?.name)
+        assertEquals(SubscriptionType.STALKER, decoded?.resolvedType())
+        assertEquals("http://portal.example/c/", decoded?.serverUrl)
+        assertEquals("00:1A:79:12:34:56", decoded?.macAddress)
+    }
+
+    @Test
+    fun `qr payload roundtrip preserves m3u playlist url with query credentials`() {
+        val sub = SubscriptionEntity(
+            id = 3L,
+            name = "Playlist Maison",
+            type = SubscriptionType.M3U,
+            serverUrl = "https://cdn.example/list.m3u?user=alice&token=a%2Bb%3D"
+        )
+
+        val decoded = QrCodeUtils.parseSubscriptionPayload(QrCodeUtils.encodeSubscriptionPayload(sub))
+
+        assertNotNull(decoded)
+        assertEquals("Playlist Maison", decoded?.name)
+        assertEquals(SubscriptionType.M3U, decoded?.resolvedType())
+        assertEquals(sub.serverUrl, decoded?.serverUrl)
+    }
+
 }
