@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface SubscriptionDao {
-    @Query("SELECT * FROM subscriptions ORDER BY isActive DESC, lastSyncedAt DESC")
+    @Query("SELECT * FROM subscriptions ORDER BY isActive DESC, name COLLATE NOCASE ASC, expirationDate ASC")
     fun observeAll(): Flow<List<SubscriptionEntity>>
 
     @Query("SELECT * FROM subscriptions WHERE isActive = 1 LIMIT 1")
