@@ -35,7 +35,8 @@ data class SubscriptionDraft(
     val username: String = "",
     val password: String = "",
     val macAddress: String = "",
-    val epgUrl: String = ""
+    val epgUrl: String = "",
+    val expirationDate: String = ""
 ) {
     fun resolvedType(): SubscriptionType = when (
         type.trim().uppercase().replace('-', '_').replace(' ', '_')
