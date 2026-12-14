@@ -98,9 +98,15 @@ class M3uClient(private val httpClient: OkHttpClient) {
                 httpClient.newCall(req).execute().use { resp ->
                     val code = resp.code
                     if (resp.isSuccessful) {
-                        val bodyStr = resp.body?.string().orEmpty()
                         val contentType = resp.header("Content-Type").orEmpty().lowercase(Locale.ROOT)
                         val finalUrl = resp.request.url.toString()
+                        val path = resp.request.url.encodedPath.lowercase(Locale.ROOT)
+                        val binaryMedia = contentType.startsWith("video/") ||
+                            contentType.startsWith("audio/") ||
+                            listOf(".ts", ".mp4", ".mkv", ".avi", ".aac", ".mp3").any { path.endsWith(it) }
+                        // Never read an entire movie/live segment into memory while
+                        // validating a direct media URL; the player will fetch it later.
+                        val bodyStr = if (binaryMedia) "" else resp.body?.string().orEmpty()
                         return PlaylistFetchResult(
                             body = bodyStr,
                             contentType = contentType,
