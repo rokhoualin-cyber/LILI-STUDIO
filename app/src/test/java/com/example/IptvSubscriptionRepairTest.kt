@@ -538,6 +538,34 @@ class IptvSubscriptionRepairTest {
     }
 
     @Test
+    fun `xtream encodes special characters in playback credential path segments`() = runBlocking {
+        val (socket, stop) = startMockHttpServer { _, path, _ ->
+            when {
+                path.contains("player_api.php") && !path.contains("action=") ->
+                    MockHttpResponse(body = """{"user_info":{"auth":1,"status":"Active","exp_date":"0"}}""")
+                path.contains("action=get_live_streams") ->
+                    MockHttpResponse(body = """[{"stream_id":7,"name":"Live channel"}]""")
+                path.contains("action=get_vod_streams") || path.contains("action=get_series") ->
+                    MockHttpResponse(statusCode = 404, statusText = "Not Found", body = "Unsupported action")
+                else -> MockHttpResponse(body = "[]")
+            }
+        }
+        try {
+            val client = XtreamClient(OkHttpClient.Builder().readTimeout(5, TimeUnit.SECONDS).build())
+            val result = client.syncAll(
+                73L,
+                "http://127.0.0.1:${socket.localPort}",
+                "user/name",
+                "p#ass"
+            )
+            val stream = result.channels.single().streamUrl
+            assertTrue(stream.contains("/user%2Fname/p%23ass/7.m3u8"))
+        } finally {
+            stop()
+        }
+    }
+
+    @Test
     fun `xtream still rejects authorization errors on optional content endpoints`() = runBlocking {
         val (socket, stop) = startMockHttpServer { _, path, _ ->
             when {
