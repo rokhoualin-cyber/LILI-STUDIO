@@ -507,6 +507,13 @@ fun QrScannerDialog(
     var scanError by remember { mutableStateOf<String?>(null) }
     var manualText by remember { mutableStateOf("") }
     val handled = remember { AtomicBoolean(false) }
+    var boundCameraProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+
+    DisposableEffect(boundCameraProvider) {
+        onDispose {
+            runCatching { boundCameraProvider?.unbindAll() }
+        }
+    }
 
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -599,6 +606,7 @@ fun QrScannerDialog(
                                 val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
                                 cameraProviderFuture.addListener({
                                     val cameraProvider = cameraProviderFuture.get()
+                                    boundCameraProvider = cameraProvider
                                     val preview = Preview.Builder().build().apply {
                                         surfaceProvider = previewView.surfaceProvider
                                     }
@@ -644,6 +652,10 @@ fun QrScannerDialog(
                                             preview,
                                             analysis
                                         )
+                                    }.onFailure { error ->
+                                        previewView.post {
+                                            scanError = "Impossible d'ouvrir la caméra : ${error.message ?: "erreur inconnue"}"
+                                        }
                                     }
                                 }, ContextCompat.getMainExecutor(ctx))
                                 previewView
