@@ -1,0 +1,8 @@
+{
+  "name": "LILI8K",
+  "description": "Application IPTV cinéma de luxe pour Live TV, Films, Séries, Sport et Replay avec prise en charge Xtream Codes, M3U/M3U8, Stalker, contrôle parental et Android TV.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

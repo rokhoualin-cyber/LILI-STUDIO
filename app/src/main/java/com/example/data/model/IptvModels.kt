@@ -1,0 +1,58 @@
+package com.example.data.model
+
+import kotlinx.serialization.Serializable
+
+enum class SubscriptionType(val labelFr: String) {
+    XTREAM("Xtream Codes"),
+    M3U("Playlist M3U"),
+    M3U8("Flux M3U8"),
+    STALKER("Portail Stalker")
+}
+
+enum class ChannelSection {
+    LIVE,
+    SPORT,
+    REPLAY
+}
+
+enum class VodType {
+    MOVIE,
+    SERIES
+}
+
+enum class BufferProfile(val labelFr: String, val minBufferMs: Int, val maxBufferMs: Int, val playbackMs: Int) {
+    LOW_LATENCY("Faible latence (Direct)", 2500, 12000, 800),
+    BALANCED("Équilibré (Recommandé)", 8000, 30000, 1500),
+    CINEMA_8K("Cinéma 4K / 8K", 15000, 60000, 2500)
+}
+
+@Serializable
+data class SubscriptionDraft(
+    val name: String,
+    val type: String, // "XTREAM", "M3U", "M3U8", "STALKER"
+    val serverUrl: String,
+    val username: String = "",
+    val password: String = "",
+    val macAddress: String = "",
+    val epgUrl: String = ""
+) {
+    fun resolvedType(): SubscriptionType = when (type.uppercase()) {
+        "XTREAM", "XTREAM_CODES" -> SubscriptionType.XTREAM
+        "M3U8" -> SubscriptionType.M3U8
+        "STALKER", "MAG" -> SubscriptionType.STALKER
+        else -> SubscriptionType.M3U
+    }
+}
+
+data class PlaybackRequest(
+    val itemKey: String,
+    val title: String,
+    val subtitle: String,
+    val streamUrl: String,
+    val imageUrl: String,
+    val isLive: Boolean,
+    val section: String, // "LIVE", "SPORT", "REPLAY", "MOVIE", "SERIES"
+    val subscriptionId: Long = 0L,
+    val stalkerCmd: String = "",
+    val isAdult: Boolean = false
+)

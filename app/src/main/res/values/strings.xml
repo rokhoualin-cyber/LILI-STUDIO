@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">LILI8K</string>
+    <string name="nav_home">Accueil</string>
+    <string name="nav_live_tv">Live TV</string>
+    <string name="nav_movies">Films</string>
+    <string name="nav_series">Séries</string>
+    <string name="nav_sport">Sport</string>
+    <string name="nav_replay">Replay</string>
+    <string name="nav_favorites">Favoris</string>
+    <string name="nav_settings">Paramètres</string>
+    <string name="watch_now">Regarder</string>
+    <string name="add_subscription">Ajouter un abonnement</string>
+    <string name="qr_onboarding_title">Connexion rapide par QR Code</string>
+</resources>

@@ -1,0 +1,460 @@
+package com.example.data.repository
+
+import androidx.room.withTransaction
+import com.example.data.iptv.M3uClient
+import com.example.data.iptv.PublicDemoStreams
+import com.example.data.iptv.StalkerClient
+import com.example.data.iptv.XtreamClient
+import com.example.data.local.ChannelEntity
+import com.example.data.local.EpisodeEntity
+import com.example.data.local.FavoriteEntity
+import com.example.data.local.Lili8kDatabase
+import com.example.data.local.SubscriptionEntity
+import com.example.data.local.VodItemEntity
+import com.example.data.local.WatchHistoryEntity
+import com.example.data.model.ChannelSection
+import com.example.data.model.PlaybackRequest
+import com.example.data.model.SubscriptionDraft
+import com.example.data.model.SubscriptionType
+import com.example.data.model.VodType
+import kotlinx.coroutines.flow.Flow
+import okhttp3.OkHttpClient
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+
+class IptvRepository(
+    private val db: Lili8kDatabase,
+    private val httpClient: OkHttpClient = defaultHttpClient()
+) {
+
+    companion object {
+        fun defaultHttpClient(): OkHttpClient = OkHttpClient.Builder()
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(45, TimeUnit.SECONDS)
+            .writeTimeout(20, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .build()
+    }
+
+    private val m3uClient = M3uClient(httpClient)
+    private val xtreamClient = XtreamClient(httpClient)
+    private val stalkerClient = StalkerClient(httpClient)
+
+    val subscriptions: Flow<List<SubscriptionEntity>> = db.subscriptionDao().observeAll()
+    val activeSubscription: Flow<SubscriptionEntity?> = db.subscriptionDao().observeActive()
+    val allChannels: Flow<List<ChannelEntity>> = db.channelDao().observeAll()
+    val allVod: Flow<List<VodItemEntity>> = db.vodDao().observeAll()
+    val favorites: Flow<List<FavoriteEntity>> = db.favoriteDao().observeAll()
+    val watchHistory: Flow<List<WatchHistoryEntity>> = db.watchHistoryDao().observeRecent()
+
+    fun observeChannelsBySection(section: ChannelSection): Flow<List<ChannelEntity>> =
+        db.channelDao().observeBySection(section)
+
+    fun observeVodByType(type: VodType): Flow<List<VodItemEntity>> =
+        db.vodDao().observeByType(type)
+
+    fun observeIsFavorite(itemKey: String): Flow<Boolean> =
+        db.favoriteDao().observeIsFavorite(itemKey)
+
+    fun observeEpisodes(subscriptionId: Long, seriesExternalId: String): Flow<List<EpisodeEntity>> =
+        db.episodeDao().observeEpisodes(subscriptionId, seriesExternalId)
+
+    suspend fun addAndSyncSubscription(draft: SubscriptionDraft): Result<SubscriptionEntity> =
+        runCatching {
+            val type = draft.resolvedType()
+            val previousActiveId = db.subscriptionDao().getActiveOnce()?.id
+            val entity = SubscriptionEntity(
+                name = draft.name.ifBlank { type.labelFr },
+                type = type,
+                serverUrl = draft.serverUrl.trim(),
+                username = draft.username.trim(),
+                password = draft.password.trim(),
+                macAddress = draft.macAddress.trim(),
+                epgUrl = draft.epgUrl.trim(),
+                isActive = false,
+                status = "Synchronisation..."
+            )
+            val newId = db.subscriptionDao().insert(entity)
+            val inserted = db.subscriptionDao().getById(newId) ?: entity.copy(id = newId)
+            try {
+                val synced = syncSubscriptionInternal(inserted.copy(isActive = true))
+                db.subscriptionDao().setActive(synced.id)
+                db.subscriptionDao().getById(synced.id) ?: synced.copy(isActive = true)
+            } catch (t: Throwable) {
+                db.withTransaction {
+                    db.channelDao().deleteBySubscription(newId)
+                    db.vodDao().deleteBySubscription(newId)
+                    db.episodeDao().deleteBySubscription(newId)
+                    db.subscriptionDao().deleteById(newId)
+                    if (previousActiveId != null) {
+                        db.subscriptionDao().setActive(previousActiveId)
+                    }
+                }
+                throw t
+            }
+        }
+
+    suspend fun updateAndSyncSubscription(
+        subscriptionId: Long,
+        draft: SubscriptionDraft
+    ): Result<SubscriptionEntity> = runCatching {
+        val existing = db.subscriptionDao().getById(subscriptionId)
+            ?: error("Abonnement introuvable.")
+        val type = draft.resolvedType()
+        val candidate = existing.copy(
+            name = draft.name.ifBlank { type.labelFr },
+            type = type,
+            serverUrl = draft.serverUrl.trim(),
+            username = draft.username.trim(),
+            password = draft.password.trim(),
+            macAddress = draft.macAddress.trim(),
+            epgUrl = draft.epgUrl.trim(),
+            isDemo = false,
+            isActive = true,
+            status = "Synchronisation..."
+        )
+        val synced = syncSubscriptionInternal(candidate)
+        db.subscriptionDao().setActive(synced.id)
+        db.subscriptionDao().getById(synced.id) ?: synced
+    }
+
+    suspend fun syncSubscription(subscriptionId: Long): Result<SubscriptionEntity> = runCatching {
+        val sub = db.subscriptionDao().getById(subscriptionId)
+            ?: error("Abonnement introuvable.")
+        syncSubscriptionInternal(sub)
+    }
+
+    private suspend fun syncSubscriptionInternal(sub: SubscriptionEntity): SubscriptionEntity {
+        if (sub.isDemo) {
+            return loadDemoIntoSubscription(sub)
+        }
+
+        when (sub.type) {
+            SubscriptionType.XTREAM -> {
+                val res = xtreamClient.syncAll(
+                    subscriptionId = sub.id,
+                    serverUrl = sub.serverUrl,
+                    username = sub.username,
+                    password = sub.password
+                )
+                val taggedChannels = res.channels.map {
+                    if (it.subscriptionId == sub.id) it else it.copy(subscriptionId = sub.id)
+                }
+                val taggedVod = res.vodItems.map {
+                    if (it.subscriptionId == sub.id) it else it.copy(subscriptionId = sub.id)
+                }
+                val updated = sub.copy(
+                    status = res.account.status,
+                    expirationDate = res.account.expirationDate,
+                    maxConnections = res.account.maxConnections,
+                    lastSyncedAt = System.currentTimeMillis(),
+                    channelCount = taggedChannels.size,
+                    movieCount = taggedVod.count { it.mediaType == VodType.MOVIE },
+                    seriesCount = taggedVod.count { it.mediaType == VodType.SERIES }
+                )
+                db.withTransaction {
+                    db.channelDao().deleteBySubscription(sub.id)
+                    db.vodDao().deleteBySubscription(sub.id)
+                    db.episodeDao().deleteBySubscription(sub.id)
+                    db.channelDao().insertAll(taggedChannels)
+                    db.vodDao().insertAll(taggedVod)
+                    db.subscriptionDao().update(updated)
+                }
+                return updated
+            }
+
+            SubscriptionType.M3U, SubscriptionType.M3U8 -> {
+                val res = m3uClient.fetchAndParse(
+                    subscriptionId = sub.id,
+                    rawUrl = sub.serverUrl,
+                    subscriptionName = sub.name
+                )
+                val updated = sub.copy(
+                    status = "Actif",
+                    expirationDate = sub.expirationDate.ifBlank { "Sans expiration" },
+                    lastSyncedAt = System.currentTimeMillis(),
+                    channelCount = res.channels.size,
+                    movieCount = res.vodItems.count { it.mediaType == VodType.MOVIE },
+                    seriesCount = res.vodItems.count { it.mediaType == VodType.SERIES }
+                )
+                db.withTransaction {
+                    db.channelDao().deleteBySubscription(sub.id)
+                    db.vodDao().deleteBySubscription(sub.id)
+                    db.episodeDao().deleteBySubscription(sub.id)
+                    db.channelDao().insertAll(res.channels)
+                    db.vodDao().insertAll(res.vodItems)
+                    db.subscriptionDao().update(updated)
+                }
+                return updated
+            }
+
+            SubscriptionType.STALKER -> {
+                val res = stalkerClient.syncPortal(
+                    subscriptionId = sub.id,
+                    portalUrl = sub.serverUrl,
+                    macAddress = sub.macAddress
+                )
+                val taggedChannels = res.channels.map {
+                    if (it.subscriptionId == sub.id) it else it.copy(subscriptionId = sub.id)
+                }
+                val taggedVod = res.vodItems.map {
+                    if (it.subscriptionId == sub.id) it else it.copy(subscriptionId = sub.id)
+                }
+                val updated = sub.copy(
+                    status = "Connecté (MAC)",
+                    expirationDate = sub.expirationDate.ifBlank { "Sans expiration" },
+                    lastSyncedAt = System.currentTimeMillis(),
+                    channelCount = taggedChannels.size,
+                    movieCount = taggedVod.count { it.mediaType == VodType.MOVIE },
+                    seriesCount = taggedVod.count { it.mediaType == VodType.SERIES }
+                )
+                db.withTransaction {
+                    db.channelDao().deleteBySubscription(sub.id)
+                    db.vodDao().deleteBySubscription(sub.id)
+                    db.episodeDao().deleteBySubscription(sub.id)
+                    db.channelDao().insertAll(taggedChannels)
+                    db.vodDao().insertAll(taggedVod)
+                    db.subscriptionDao().update(updated)
+                }
+                return updated
+            }
+        }
+    }
+
+    suspend fun loadPublicDemoCatalog(): SubscriptionEntity {
+        val existingDemo = db.subscriptionDao().getAllOnce().firstOrNull { it.isDemo }
+        if (existingDemo != null) {
+            db.subscriptionDao().setActive(existingDemo.id)
+            return loadDemoIntoSubscription(existingDemo.copy(isActive = true))
+        }
+        val demoEntity = SubscriptionEntity(
+            name = "LILI8K Sélection Publique",
+            type = SubscriptionType.M3U8,
+            serverUrl = "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
+            status = "Flux Ouverts Actifs",
+            expirationDate = "Accès Libre",
+            maxConnections = 4,
+            isActive = true,
+            isDemo = true
+        )
+        val id = db.subscriptionDao().insert(demoEntity)
+        db.subscriptionDao().setActive(id)
+        return loadDemoIntoSubscription(demoEntity.copy(id = id))
+    }
+
+    private suspend fun loadDemoIntoSubscription(sub: SubscriptionEntity): SubscriptionEntity {
+        val channels = PublicDemoStreams.buildDemoChannels(sub.id)
+        val vod = PublicDemoStreams.buildDemoVod(sub.id)
+        val episodes = PublicDemoStreams.buildDemoEpisodes(sub.id)
+
+        val updated = sub.copy(
+            status = "Flux Ouverts Actifs",
+            lastSyncedAt = System.currentTimeMillis(),
+            channelCount = channels.size,
+            movieCount = vod.count { it.mediaType == VodType.MOVIE },
+            seriesCount = vod.count { it.mediaType == VodType.SERIES }
+        )
+        db.withTransaction {
+            db.channelDao().deleteBySubscription(sub.id)
+            db.vodDao().deleteBySubscription(sub.id)
+            db.episodeDao().deleteBySubscription(sub.id)
+            db.channelDao().insertAll(channels)
+            db.vodDao().insertAll(vod)
+            db.episodeDao().insertAll(episodes)
+            db.subscriptionDao().update(updated)
+        }
+        return updated
+    }
+
+    suspend fun setActiveSubscription(id: Long) {
+        db.subscriptionDao().setActive(id)
+    }
+
+    suspend fun deleteSubscription(id: Long) {
+        db.withTransaction {
+            val target = db.subscriptionDao().getById(id)
+            db.channelDao().deleteBySubscription(id)
+            db.vodDao().deleteBySubscription(id)
+            db.episodeDao().deleteBySubscription(id)
+            db.subscriptionDao().deleteById(id)
+            if (target?.isActive == true) {
+                val fallback = db.subscriptionDao().getAllOnce().firstOrNull()
+                if (fallback != null) {
+                    db.subscriptionDao().setActive(fallback.id)
+                }
+            }
+        }
+    }
+
+    suspend fun loadEpisodesForSeries(series: VodItemEntity): List<EpisodeEntity> {
+        val sub = db.subscriptionDao().getById(series.subscriptionId)
+            ?: error("Abonnement associé introuvable.")
+        if (sub.isDemo) {
+            return PublicDemoStreams.buildDemoEpisodes(sub.id)
+                .filter { it.seriesExternalId == series.externalId }
+        }
+        return when (sub.type) {
+            SubscriptionType.XTREAM -> {
+                try {
+                    val eps = xtreamClient.fetchSeriesEpisodes(
+                        subscriptionId = sub.id,
+                        serverUrl = sub.serverUrl,
+                        username = sub.username,
+                        password = sub.password,
+                        seriesExternalId = series.externalId
+                    )
+                    if (eps.isNotEmpty()) {
+                        db.withTransaction {
+                            db.episodeDao().deleteForSeries(sub.id, series.externalId)
+                            db.episodeDao().insertAll(eps)
+                        }
+                    }
+                    eps
+                } catch (t: Throwable) {
+                    val cached = db.episodeDao().getEpisodesOnce(sub.id, series.externalId)
+                    if (cached.isNotEmpty()) cached else throw t
+                }
+            }
+            SubscriptionType.STALKER -> {
+                try {
+                    val eps = stalkerClient.fetchSeriesEpisodes(
+                        subscriptionId = sub.id,
+                        portalUrl = sub.serverUrl,
+                        macAddress = sub.macAddress,
+                        seriesExternalId = series.externalId,
+                        fallbackCmd = series.stalkerCmd
+                    )
+                    if (eps.isNotEmpty()) {
+                        db.withTransaction {
+                            db.episodeDao().deleteForSeries(sub.id, series.externalId)
+                            db.episodeDao().insertAll(eps)
+                        }
+                    }
+                    eps
+                } catch (t: Throwable) {
+                    val cached = db.episodeDao().getEpisodesOnce(sub.id, series.externalId)
+                    if (cached.isNotEmpty()) cached else throw t
+                }
+            }
+            SubscriptionType.M3U, SubscriptionType.M3U8 -> {
+                if (series.streamUrl.isNotBlank()) {
+                    listOf(
+                        EpisodeEntity(
+                            subscriptionId = sub.id,
+                            seriesExternalId = series.externalId,
+                            seasonNumber = 1,
+                            episodeNumber = 1,
+                            title = series.title,
+                            streamUrl = series.streamUrl,
+                            stillUrl = series.backdropUrl
+                        )
+                    )
+                } else {
+                    emptyList()
+                }
+            }
+        }
+    }
+
+    suspend fun resolvePlayableUrl(request: PlaybackRequest): String {
+        val decodedEpisodeStalkerCmd = StalkerClient.decodeEpisodeCommandUrl(request.streamUrl)
+        val stalkerCommand = when {
+            !decodedEpisodeStalkerCmd.isNullOrBlank() -> decodedEpisodeStalkerCmd
+            request.stalkerCmd.isNotBlank() -> request.stalkerCmd
+            else -> ""
+        }
+
+        if (stalkerCommand.isNotBlank() && request.subscriptionId > 0L) {
+            val sub = db.subscriptionDao().getById(request.subscriptionId)
+            if (sub != null && sub.type == SubscriptionType.STALKER) {
+                val resolved = stalkerClient.createPlayableLink(
+                    portalUrl = sub.serverUrl,
+                    macAddress = sub.macAddress,
+                    cmd = stalkerCommand,
+                    isVod = !request.isLive
+                )
+                if (!resolved.isNullOrBlank()) return resolved
+            }
+        }
+
+        val direct = request.streamUrl.trim()
+        val lower = direct.lowercase(Locale.ROOT)
+        if (lower.startsWith("http://") ||
+            lower.startsWith("https://") ||
+            lower.startsWith("rtsp://") ||
+            lower.startsWith("rtmp://") ||
+            lower.startsWith("udp://") ||
+            lower.startsWith("rtp://") ||
+            lower.startsWith("srt://")
+        ) {
+            return direct
+        }
+        return direct
+    }
+
+    suspend fun toggleFavorite(
+        itemKey: String,
+        itemType: String,
+        refId: Long,
+        title: String,
+        subtitle: String,
+        imageUrl: String,
+        streamUrl: String,
+        isAdult: Boolean,
+        currentlyFavorite: Boolean
+    ) {
+        if (currentlyFavorite) {
+            db.favoriteDao().deleteByKey(itemKey)
+        } else {
+            db.favoriteDao().upsert(
+                FavoriteEntity(
+                    itemKey = itemKey,
+                    itemType = itemType,
+                    refId = refId,
+                    title = title,
+                    subtitle = subtitle,
+                    imageUrl = imageUrl,
+                    streamUrl = streamUrl,
+                    isAdult = isAdult
+                )
+            )
+        }
+    }
+
+    suspend fun saveWatchProgress(
+        itemKey: String,
+        title: String,
+        subtitle: String,
+        imageUrl: String,
+        streamUrl: String,
+        itemType: String,
+        positionMs: Long,
+        durationMs: Long
+    ) {
+        db.watchHistoryDao().upsert(
+            WatchHistoryEntity(
+                itemKey = itemKey,
+                title = title,
+                subtitle = subtitle,
+                imageUrl = imageUrl,
+                streamUrl = streamUrl,
+                itemType = itemType,
+                positionMs = positionMs,
+                durationMs = durationMs
+            )
+        )
+    }
+
+    private fun normalizeUrl(raw: String): String {
+        val trimmed = raw.trim()
+        return if (trimmed.startsWith("http://", ignoreCase = true) ||
+            trimmed.startsWith("https://", ignoreCase = true)
+        ) {
+            trimmed
+        } else {
+            "http://$trimmed"
+        }
+    }
+}
