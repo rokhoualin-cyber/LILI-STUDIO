@@ -9,6 +9,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
+import java.io.InterruptedIOException
 import java.util.Locale
 
 data class M3uSyncResult(
@@ -132,6 +133,10 @@ class M3uClient(private val httpClient: OkHttpClient) {
                     }
                 }
             } catch (io: IOException) {
+                // OkHttp timeouts are terminal for this playlist attempt. Retrying
+                // them can multiply the wait and make subscription setup appear
+                // stuck for a very long time.
+                if (io is InterruptedIOException) throw io
                 lastIo = io
             }
             if (attempt < maxAttempts) {
