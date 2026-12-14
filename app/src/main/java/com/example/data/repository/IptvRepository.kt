@@ -92,17 +92,30 @@ class IptvRepository(
                 val synced = syncSubscriptionInternal(inserted.copy(isActive = true))
                 db.subscriptionDao().setActive(synced.id)
                 db.subscriptionDao().getById(synced.id) ?: synced.copy(isActive = true)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (t: Throwable) {
-                db.withTransaction {
-                    db.channelDao().deleteBySubscription(newId)
-                    db.vodDao().deleteBySubscription(newId)
-                    db.episodeDao().deleteBySubscription(newId)
-                    db.subscriptionDao().deleteById(newId)
-                    if (previousActiveId != null) {
-                        db.subscriptionDao().setActive(previousActiveId)
+                // A network/provider response failure is not proof that a subscription
+                // is expired. Keep the user's entry so it can be retried later.
+                if (isConfirmedExpired(t)) {
+                    db.withTransaction {
+                        db.channelDao().deleteBySubscription(newId)
+                        db.vodDao().deleteBySubscription(newId)
+                        db.episodeDao().deleteBySubscription(newId)
+                        db.subscriptionDao().deleteById(newId)
+                        if (previousActiveId != null) {
+                            db.subscriptionDao().setActive(previousActiveId)
+                        }
                     }
+                    throw t
                 }
-                throw t
+                val pending = inserted.copy(
+                    isActive = false,
+                    status = "Connexion à vérifier"
+                )
+                db.subscriptionDao().update(pending)
+                if (previousActiveId != null) db.subscriptionDao().setActive(previousActiveId)
+                db.subscriptionDao().getById(newId) ?: pending
             }
         }
 
@@ -125,9 +138,35 @@ class IptvRepository(
             isActive = true,
             status = "Synchronisation..."
         )
-        val synced = syncSubscriptionInternal(candidate)
+        val synced = try {
+            syncSubscriptionInternal(candidate)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (t: Throwable) {
+            if (isConfirmedExpired(t)) throw t
+            // Keep the edited connection details and existing cached catalogue.
+            // Temporary outages or unsupported server responses must not erase data.
+            val pending = candidate.copy(
+                isActive = existing.isActive,
+                status = "Connexion à vérifier"
+            )
+            db.subscriptionDao().update(pending)
+            return@resultOf db.subscriptionDao().getById(subscriptionId) ?: pending
+        }
         db.subscriptionDao().setActive(synced.id)
         db.subscriptionDao().getById(synced.id) ?: synced
+    }
+
+    private fun isConfirmedExpired(error: Throwable): Boolean {
+        var current: Throwable? = error
+        while (current != null) {
+            val message = current.message.orEmpty()
+            if (message.contains("Abonnement expiré le", ignoreCase = true) ||
+                message.contains("subscription expired on", ignoreCase = true)
+            ) return true
+            current = current.cause
+        }
+        return false
     }
 
     suspend fun syncSubscription(subscriptionId: Long): Result<SubscriptionEntity> = resultOf {
