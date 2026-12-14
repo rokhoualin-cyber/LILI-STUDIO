@@ -125,7 +125,10 @@ class IptvRepository(
                 db.subscriptionDao().update(pending)
                 val activePending = pending.copy(isActive = true)
                 db.subscriptionDao().update(activePending)
-                db.subscriptionDao().getById(newId) ?: activePending
+                // Keep the subscription saved and active, but propagate the real
+                // sync error so the ViewModel can stop its loading state and show
+                // the provider/network failure instead of reporting false success.
+                throw t
             }
         }
 
@@ -162,7 +165,9 @@ class IptvRepository(
                 status = "Connexion à vérifier"
             )
             db.subscriptionDao().update(pending)
-            return@resultOf db.subscriptionDao().getById(subscriptionId) ?: pending
+            // Preserve the edited subscription and cached catalogue, while exposing
+            // the actual sync failure to the UI and clearing its loading indicator.
+            throw t
         }
         db.subscriptionDao().setActive(synced.id)
         db.subscriptionDao().getById(synced.id) ?: synced
