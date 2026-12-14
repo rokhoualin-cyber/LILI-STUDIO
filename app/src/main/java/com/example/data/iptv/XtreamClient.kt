@@ -5,6 +5,7 @@ import com.example.data.local.EpisodeEntity
 import com.example.data.local.VodItemEntity
 import com.example.data.model.ChannelSection
 import com.example.data.model.VodType
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -222,10 +223,10 @@ class XtreamClient(private val httpClient: OkHttpClient) {
         val baseUrl = auth.resolvedBaseUrl
         val liveExt = auth.preferredLiveExtension
 
-        // Category endpoints are strictly optional: failures never invalidate a valid account.
-        val liveCatMap = runCatching { fetchCategoryMap(baseUrl, username, password, "get_live_categories") }.getOrDefault(emptyMap())
-        val vodCatMap = runCatching { fetchCategoryMap(baseUrl, username, password, "get_vod_categories") }.getOrDefault(emptyMap())
-        val seriesCatMap = runCatching { fetchCategoryMap(baseUrl, username, password, "get_series_categories") }.getOrDefault(emptyMap())
+        // Category endpoints are optional, but cancellation must still stop the sync.
+        val liveCatMap = fetchCategoryMapOptional(baseUrl, username, password, "get_live_categories")
+        val vodCatMap = fetchCategoryMapOptional(baseUrl, username, password, "get_vod_categories")
+        val seriesCatMap = fetchCategoryMapOptional(baseUrl, username, password, "get_series_categories")
 
         // Stream endpoints MUST propagate real HTTP/network/parse errors instead of returning silent empty lists.
         val liveArray = fetchJsonArrayOptional(
@@ -430,6 +431,19 @@ class XtreamClient(private val httpClient: OkHttpClient) {
             }
         }
         result.sortedWith(compareBy({ it.seasonNumber }, { it.episodeNumber }))
+    }
+
+    private suspend fun fetchCategoryMapOptional(
+        baseUrl: String,
+        username: String,
+        password: String,
+        action: String
+    ): Map<String, String> = try {
+        fetchCategoryMap(baseUrl, username, password, action)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        emptyMap()
     }
 
     private suspend fun fetchCategoryMap(
