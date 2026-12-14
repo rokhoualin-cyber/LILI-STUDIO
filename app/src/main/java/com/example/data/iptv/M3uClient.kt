@@ -101,9 +101,15 @@ class M3uClient(private val httpClient: OkHttpClient) {
                         val contentType = resp.header("Content-Type").orEmpty().lowercase(Locale.ROOT)
                         val finalUrl = resp.request.url.toString()
                         val path = resp.request.url.encodedPath.lowercase(Locale.ROOT)
-                        val binaryMedia = contentType.startsWith("video/") ||
-                            contentType.startsWith("audio/") ||
-                            listOf(".ts", ".mp4", ".mkv", ".avi", ".aac", ".mp3").any { path.endsWith(it) }
+                        // Some providers label M3U playlists as audio/x-mpegurl.
+                        // Treat MPEGURL MIME types as playlist text before applying
+                        // the broad audio/* direct-media rule.
+                        val isMpegUrlPlaylist = contentType.contains("mpegurl")
+                        val binaryMedia = !isMpegUrlPlaylist && (
+                            contentType.startsWith("video/") ||
+                                contentType.startsWith("audio/") ||
+                                listOf(".ts", ".mp4", ".mkv", ".avi", ".aac", ".mp3").any { path.endsWith(it) }
+                            )
                         // Never read an entire movie/live segment into memory while
                         // validating a direct media URL; the player will fetch it later.
                         val bodyStr = if (binaryMedia) "" else resp.body?.string().orEmpty()
