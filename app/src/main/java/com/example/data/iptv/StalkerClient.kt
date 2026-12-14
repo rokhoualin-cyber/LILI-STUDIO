@@ -242,6 +242,7 @@ class StalkerClient(private val httpClient: OkHttpClient) {
         val seenIds = mutableSetOf<String>()
         var expectedTotal: Int? = null
         var reportedPageSize: Int? = null
+        var firstPageItemCount: Int? = null
         var page = 1
         val maxPages = 100
 
@@ -262,6 +263,7 @@ class StalkerClient(private val httpClient: OkHttpClient) {
 
             jsObject?.str("total_items")?.toIntOrNull()?.takeIf { it >= 0 }?.let { expectedTotal = it }
             jsObject?.str("max_page_items")?.toIntOrNull()?.takeIf { it > 0 }?.let { reportedPageSize = it }
+            if (firstPageItemCount == null && data.isNotEmpty()) firstPageItemCount = data.size
 
             var added = 0
             for (item in data) {
@@ -276,8 +278,11 @@ class StalkerClient(private val httpClient: OkHttpClient) {
             if (data.isEmpty()) break
             val total = expectedTotal
             if (total != null && collected.size >= total) break
-            val pageSize = reportedPageSize ?: data.size
-            if (total == null && data.size < pageSize) break
+            // When the portal omits pagination metadata, compare later pages
+            // with the first page's size. Comparing data.size with itself makes
+            // the condition impossible and can trigger up to 100 slow requests.
+            val pageSize = reportedPageSize ?: firstPageItemCount
+            if (total == null && pageSize != null && data.size < pageSize) break
             if (added == 0) break
             page++
         }
@@ -398,6 +403,7 @@ class StalkerClient(private val httpClient: OkHttpClient) {
         var page = 1
         var expectedTotal: Int? = null
         var pageSize: Int? = null
+        var firstPageItemCount: Int? = null
         val maxPages = 100
 
         while (page <= maxPages) {
@@ -418,6 +424,7 @@ class StalkerClient(private val httpClient: OkHttpClient) {
             val reportedPageSize = jsObject?.str("max_page_items")?.toIntOrNull()
             if (reportedTotal != null && reportedTotal >= 0) expectedTotal = reportedTotal
             if (reportedPageSize != null && reportedPageSize > 0) pageSize = reportedPageSize
+            if (firstPageItemCount == null && data.isNotEmpty()) firstPageItemCount = data.size
 
             var added = 0
             data.forEach { elem ->
@@ -434,8 +441,10 @@ class StalkerClient(private val httpClient: OkHttpClient) {
             if (total != null) {
                 if (allItems.size >= total) break
             } else {
-                val effectivePageSize = pageSize ?: data.size
-                if (data.size < effectivePageSize) break
+                // Use the first page as the fallback page-size hint when a
+                // portal omits total_items/max_page_items.
+                val effectivePageSize = pageSize ?: firstPageItemCount
+                if (effectivePageSize != null && data.size < effectivePageSize) break
             }
             if (added == 0) break
             page++
