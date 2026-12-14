@@ -68,7 +68,6 @@ data class SubscriptionDraft(
             username.isNotBlank() && password.isNotBlank() -> SubscriptionType.XTREAM
             else -> SubscriptionType.OTHER
         }
-        }
     }
 }
 
