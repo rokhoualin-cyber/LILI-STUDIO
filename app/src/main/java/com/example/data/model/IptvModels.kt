@@ -48,19 +48,26 @@ data class SubscriptionDraft(
                 SubscriptionType.STALKER
             "M3U", "M3U_URL", "M3U_PLAYLIST", "PLAYLIST", "URL" ->
                 SubscriptionType.M3U
-            "OTT", "STB", "OTT_STB", "OTHER", "AUTRE" -> SubscriptionType.OTHER
-            else -> {
-                val url = serverUrl.lowercase()
-                when {
-                    url.contains(".m3u8") -> SubscriptionType.M3U8
-                    url.contains(".m3u") || url.contains("get.php") || url.contains("playlist") ->
-                        SubscriptionType.M3U
-                    macAddress.filter { it.isLetterOrDigit() }.length >= 12 || url.contains("stalker_portal") || url.contains("/c/") ->
-                        SubscriptionType.STALKER
-                    username.isNotBlank() && password.isNotBlank() -> SubscriptionType.XTREAM
-                    else -> SubscriptionType.OTHER
-                }
-            }
+            // OTT/STB are generic labels, not wire protocols. Detect the actual
+            // supported format from the supplied URL and credentials instead of
+            // silently saving a playable Xtream/M3U/Stalker subscription as OTHER.
+            "OTT", "STB", "OTT_STB", "OTHER", "AUTRE" -> inferFromConnectionDetails()
+            else -> inferFromConnectionDetails()
+        }
+    }
+
+    private fun inferFromConnectionDetails(): SubscriptionType {
+        val url = serverUrl.trim().lowercase()
+        val hasMac = macAddress.filter { it.isLetterOrDigit() }.length >= 12
+        return when {
+            url.contains(".m3u8") -> SubscriptionType.M3U8
+            url.contains(".m3u") || url.contains("get.php") || url.contains("playlist") ->
+                SubscriptionType.M3U
+            url.contains("stalker_portal") || url.contains("/c/") || url.endsWith("/portal.php") ||
+                (hasMac && username.isBlank() && password.isBlank()) -> SubscriptionType.STALKER
+            username.isNotBlank() && password.isNotBlank() -> SubscriptionType.XTREAM
+            else -> SubscriptionType.OTHER
+        }
         }
     }
 }
