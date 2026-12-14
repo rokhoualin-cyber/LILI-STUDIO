@@ -63,7 +63,7 @@ object M3uParser {
         }
 
         val baseHttpUrl = directStreamUrl?.let { it.toHttpUrlOrNull() }
-        val lines = cleanedContent.lineSequence().map { it.removePrefix("\uFEFF").trim() }.toList()
+        val lines = cleanedContent.lineSequence().map { it.removePrefix("\uFEFF").trim() }
         val channels = mutableListOf<ChannelEntity>()
         val vodItems = mutableListOf<VodItemEntity>()
 
@@ -184,7 +184,7 @@ object M3uParser {
                             streamUrl = finalStreamUrl,
                             year = year,
                             genre = group,
-                            isFeatured = vodItems.count { it.isFeatured } < 6,
+                            isFeatured = vodItems.size < 6,
                             isAdult = isAdult,
                             qualityBadge = quality
                         )
@@ -204,7 +204,7 @@ object M3uParser {
                             streamUrl = finalStreamUrl,
                             year = year,
                             genre = group,
-                            isFeatured = vodItems.count { it.isFeatured } < 6,
+                            isFeatured = vodItems.size < 6,
                             isAdult = isAdult,
                             qualityBadge = quality
                         )
