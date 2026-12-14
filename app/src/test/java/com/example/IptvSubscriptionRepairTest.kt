@@ -492,7 +492,7 @@ class IptvSubscriptionRepairTest {
             stop()
         }
     }
-\n
+
 
     @Test
     fun `xtream accepts live only package when vod and series actions are unsupported`() = runBlocking {
@@ -545,4 +545,5 @@ class IptvSubscriptionRepairTest {
             stop()
         }
     }
-\n}\n
+
+}
