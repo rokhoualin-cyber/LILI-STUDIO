@@ -352,10 +352,15 @@ class XtreamClient(private val httpClient: OkHttpClient) {
             )
         }
 
+        val allVod = movies + series
+        if (channels.isEmpty() && allVod.isEmpty()) {
+            error("Le compte Xtream est authentifié, mais le serveur n'a renvoyé aucune chaîne ni aucun contenu VOD. Synchronisation non validée.")
+        }
+
         XtreamSyncResult(
             account = auth.account,
             channels = channels,
-            vodItems = movies + series
+            vodItems = allVod
         )
     }
 
