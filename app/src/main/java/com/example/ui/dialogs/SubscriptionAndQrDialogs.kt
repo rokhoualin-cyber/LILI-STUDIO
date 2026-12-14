@@ -398,6 +398,18 @@ fun QrOnboardingDialog(
                     }
                 }
 
+                if (portalUrl.isNullOrBlank() || qrBitmap == null) {
+                    Text(
+                        text = if (portalUrl.isNullOrBlank())
+                            "Connectez le téléviseur au Wi-Fi ou à Ethernet, puis rouvrez cet écran pour créer un QR Code accessible au téléphone."
+                        else
+                            "Impossible de générer le QR Code. Fermez puis rouvrez cet écran.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.liveBadge,
+                        textAlign = TextAlign.Center
+                    )
+                }
+
                 if (!portalUrl.isNullOrBlank()) {
                     Surface(
                         color = palette.background,
