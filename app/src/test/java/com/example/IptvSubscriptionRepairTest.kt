@@ -936,8 +936,9 @@ class IptvSubscriptionRepairTest {
             val result = client.syncPortal(97L, "http://127.0.0.1:${socket.localPort}/c/", "00:1A:79:AA:BB:CC")
             assertEquals(101, result.channels.size)
             assertEquals(101, result.vodItems.size)
-            assertEquals(101, livePages.get())
-            assertEquals(101, vodPages.get())
+            // 101 non-empty pages plus one empty page to confirm the real end.
+            assertEquals(102, livePages.get())
+            assertEquals(102, vodPages.get())
         } finally {
             stop()
         }
