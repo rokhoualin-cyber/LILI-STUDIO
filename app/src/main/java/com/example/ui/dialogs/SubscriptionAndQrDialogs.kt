@@ -593,25 +593,36 @@ fun QrScannerDialog(
                                         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                                         .build()
                                     analysis.setAnalyzer(analysisExecutor) { imageProxy ->
-                                        if (!handled) {
-                                            val plane = imageProxy.planes.firstOrNull()
-                                            if (plane != null) {
-                                                val buffer = plane.buffer
-                                                val bytes = ByteArray(buffer.remaining())
-                                                buffer.get(bytes)
-                                                val text = QrCodeUtils.decodeQrFromYuv(
-                                                    bytes,
-                                                    imageProxy.width,
-                                                    imageProxy.height
-                                                )
-                                                val draft = text?.let { QrCodeUtils.parseSubscriptionPayload(it) }
-                                                if (draft != null) {
-                                                    handled = true
-                                                    previewView.post { onSubscriptionScanned(draft) }
+                                        try {
+                                            if (!handled) {
+                                                val plane = imageProxy.planes.firstOrNull()
+                                                if (plane != null) {
+                                                    // CameraX Y planes are often padded. Copy using row/pixel
+                                                    // strides into the tightly packed buffer ZXing expects.
+                                                    val width = imageProxy.width
+                                                    val height = imageProxy.height
+                                                    val source = plane.buffer.duplicate()
+                                                    val bytes = ByteArray(width * height)
+                                                    var target = 0
+                                                    for (row in 0 until height) {
+                                                        val rowStart = row * plane.rowStride
+                                                        for (column in 0 until width) {
+                                                            bytes[target++] = source.get(rowStart + column * plane.pixelStride)
+                                                        }
+                                                    }
+                                                    val text = QrCodeUtils.decodeQrFromYuv(bytes, width, height)
+                                                    val draft = text?.let { QrCodeUtils.parseSubscriptionPayload(it) }
+                                                    if (draft != null && !handled) {
+                                                        handled = true
+                                                        previewView.post { onSubscriptionScanned(draft) }
+                                                    }
                                                 }
                                             }
+                                        } catch (_: Exception) {
+                                            // Ignore unreadable camera frames and keep scanning.
+                                        } finally {
+                                            imageProxy.close()
                                         }
-                                        imageProxy.close()
                                     }
                                     runCatching {
                                         cameraProvider.unbindAll()
