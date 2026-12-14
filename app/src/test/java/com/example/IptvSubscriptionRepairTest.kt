@@ -1,5 +1,6 @@
 package com.example
 
+import com.example.data.iptv.M3uClient
 import com.example.data.iptv.M3uParser
 import com.example.data.iptv.StalkerClient
 import com.example.data.iptv.XtreamClient
@@ -763,6 +764,39 @@ class IptvSubscriptionRepairTest {
         assertEquals(2, result.vodItems.size)
         assertEquals(VodType.MOVIE, result.vodItems[0].mediaType)
         assertEquals(VodType.SERIES, result.vodItems[1].mediaType)
+    }
+
+
+
+    @Test
+    fun `m3u direct binary media is accepted without parsing its full body`() = runBlocking {
+        val (socket, stop) = startMockHttpServer { _, _, _ ->
+            MockHttpResponse(
+                contentType = "video/mp4",
+                body = "binary-media-placeholder"
+            )
+        }
+        try {
+            val url = "http://127.0.0.1:${socket.localPort}/movie.mp4"
+            val result = M3uClient(OkHttpClient()).fetchAndParse(95L, url, "Direct video")
+            assertEquals(1, result.channels.size)
+            assertEquals(url, result.channels.single().streamUrl)
+            assertTrue(result.vodItems.isEmpty())
+        } finally {
+            stop()
+        }
+    }
+
+    @Test
+    fun `stalker resolves ffmpeg prefixed direct stream without portal request`() = runBlocking {
+        val client = StalkerClient(OkHttpClient())
+        val resolved = client.createPlayableLink(
+            portalUrl = "http://127.0.0.1:1/c/",
+            macAddress = "00:1A:79:AA:BB:CC",
+            cmd = "ffmpeg http://cdn.example/live/channel.m3u8",
+            isVod = false
+        )
+        assertEquals("http://cdn.example/live/channel.m3u8", resolved)
     }
 
 }
