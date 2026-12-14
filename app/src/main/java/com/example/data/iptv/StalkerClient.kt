@@ -240,14 +240,10 @@ class StalkerClient(private val httpClient: OkHttpClient) {
     ): List<kotlinx.serialization.json.JsonElement> {
         val collected = mutableListOf<kotlinx.serialization.json.JsonElement>()
         val seenIds = mutableSetOf<String>()
-        var expectedTotal: Int? = null
-        var reportedPageSize: Int? = null
-        var firstPageItemCount: Int? = null
         var page = 1
 
-        // No fixed page ceiling: import the provider's complete catalogue.
-        // Stop only when the portal ends the list, reports the total reached,
-        // or repeats a page (added == 0) instead of returning new entries.
+        // No fixed page ceiling or reliance on possibly inaccurate totals/page sizes.
+        // Stop only when the portal ends the list or repeats a page without new IDs.
         while (true) {
             val response = callStalkerStrict(
                 "$baseUrl&p=$page&JsHttpRequest=1-xml",
@@ -263,10 +259,6 @@ class StalkerClient(private val httpClient: OkHttpClient) {
                 else -> null
             } ?: error("Réponse Stalker invalide lors $contextLabel : liste absente (page $page).")
 
-            jsObject?.str("total_items")?.toIntOrNull()?.takeIf { it >= 0 }?.let { expectedTotal = it }
-            jsObject?.str("max_page_items")?.toIntOrNull()?.takeIf { it > 0 }?.let { reportedPageSize = it }
-            if (firstPageItemCount == null && data.isNotEmpty()) firstPageItemCount = data.size
-
             var added = 0
             for (item in data) {
                 val obj = item as? JsonObject
@@ -277,15 +269,7 @@ class StalkerClient(private val httpClient: OkHttpClient) {
                 }
             }
 
-            if (data.isEmpty()) break
-            val total = expectedTotal
-            if (total != null && collected.size >= total) break
-            // Regression guard: when the portal omits pagination metadata, compare later pages
-            // with the first page's size. Comparing data.size with itself makes
-            // the condition impossible and can trigger hundreds of slow requests.
-            val pageSize = reportedPageSize ?: firstPageItemCount
-            if (total == null && pageSize != null && data.size < pageSize) break
-            if (added == 0) break
+            if (data.isEmpty() || added == 0) break
             page++
         }
 
@@ -400,11 +384,8 @@ class StalkerClient(private val httpClient: OkHttpClient) {
         // silently hides the rest of a subscriber's VOD catalogue.
         val allItems = linkedMapOf<String, JsonObject>()
         var page = 1
-        var expectedTotal: Int? = null
-        var pageSize: Int? = null
-        var firstPageItemCount: Int? = null
-        // No arbitrary page limit: continue until the portal finishes or
-        // stops returning new VOD entries. Duplicate-page detection prevents loops.
+        // No arbitrary page limit or reliance on portal totals that may be stale.
+        // Continue until an empty page or a repeated page with no new item IDs.
         while (true) {
             val url = "$endpoint?type=vod&action=get_ordered_list&p=$page&JsHttpRequest=1-xml"
             val obj = callStalkerStrict(
@@ -419,12 +400,6 @@ class StalkerClient(private val httpClient: OkHttpClient) {
                 else -> null
             } ?: error("Réponse Stalker invalide lors du chargement VOD : liste de contenus absente (page $page).")
 
-            val reportedTotal = jsObject?.str("total_items")?.toIntOrNull()
-            val reportedPageSize = jsObject?.str("max_page_items")?.toIntOrNull()
-            if (reportedTotal != null && reportedTotal >= 0) expectedTotal = reportedTotal
-            if (reportedPageSize != null && reportedPageSize > 0) pageSize = reportedPageSize
-            if (firstPageItemCount == null && data.isNotEmpty()) firstPageItemCount = data.size
-
             var added = 0
             data.forEach { elem ->
                 val item = elem as? JsonObject ?: return@forEach
@@ -435,17 +410,7 @@ class StalkerClient(private val httpClient: OkHttpClient) {
                 }
             }
 
-            if (data.isEmpty()) break
-            val total = expectedTotal
-            if (total != null) {
-                if (allItems.size >= total) break
-            } else {
-                // Use the first page as the fallback page-size hint when a
-                // portal omits total_items/max_page_items.
-                val effectivePageSize = pageSize ?: firstPageItemCount
-                if (effectivePageSize != null && data.size < effectivePageSize) break
-            }
-            if (added == 0) break
+            if (data.isEmpty() || added == 0) break
             page++
         }
 
