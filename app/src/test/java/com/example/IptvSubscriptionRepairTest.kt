@@ -743,4 +743,26 @@ class IptvSubscriptionRepairTest {
         }
     }
 
+
+
+    @Test
+    fun `m3u streaming brand group does not turn movie files into series`() {
+        val playlist = """
+            #EXTM3U
+            #EXTINF:-1 group-title="Netflix",A Netflix Film
+            https://cdn.example/netflix-film.mp4?token=abc
+            #EXTINF:-1 group-title="Netflix",A Show S02E03
+            https://cdn.example/series/show/episode.mkv
+        """.trimIndent()
+        val result = M3uParser.parse(
+            content = playlist,
+            subscriptionId = 79L,
+            directStreamUrl = "https://panel.example/playlist.m3u"
+        )
+        assertEquals(0, result.channels.size)
+        assertEquals(2, result.vodItems.size)
+        assertEquals(VodType.MOVIE, result.vodItems[0].mediaType)
+        assertEquals(VodType.SERIES, result.vodItems[1].mediaType)
+    }
+
 }
