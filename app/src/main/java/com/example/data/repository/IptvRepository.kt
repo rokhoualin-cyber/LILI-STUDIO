@@ -32,6 +32,11 @@ class IptvRepository(
         fun defaultHttpClient(): OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(45, TimeUnit.SECONDS)
+            // Bound the complete playlist request as well as idle reads. Without a
+            // call timeout, a provider that keeps trickling bytes can leave the UI
+            // spinning forever even though each individual read succeeds.
+            // This is a time-safety guard, not a channel/page/catalogue size limit.
+            .callTimeout(10, TimeUnit.MINUTES)
             .writeTimeout(20, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .followRedirects(true)
