@@ -336,6 +336,7 @@ class IptvRepository(
                     }
                     eps
                 } catch (t: Throwable) {
+                    if (t is CancellationException) throw t
                     val cached = db.episodeDao().getEpisodesOnce(sub.id, series.externalId)
                     if (cached.isNotEmpty()) cached else throw t
                 }
