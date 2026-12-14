@@ -459,7 +459,16 @@ class StalkerClient(private val httpClient: OkHttpClient) {
             val title = item.str("name").orEmpty().ifBlank { "Film $id" }
             val cmd = item.str("cmd").orEmpty()
             val poster = item.str("screenshot_uri").orEmpty()
-            val isSeries = (item.str("is_series") == "1")
+            val seriesMarkers = listOf(
+                item.str("is_series"),
+                item.str("is_series_item"),
+                item.str("media_type"),
+                item.str("item_type"),
+                item.str("type")
+            ).mapNotNull { it?.trim()?.lowercase() }
+            val isSeries = seriesMarkers.any {
+                it in setOf("1", "true", "yes", "series", "tvshow", "tv_show", "show")
+            } || item["series_id"] != null
 
             VodItemEntity(
                 subscriptionId = subscriptionId,
