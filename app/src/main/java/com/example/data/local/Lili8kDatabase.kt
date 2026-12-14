@@ -15,7 +15,8 @@ class Lili8kConverters {
     fun fromSubscriptionType(value: SubscriptionType): String = value.name
 
     @TypeConverter
-    fun toSubscriptionType(value: String): SubscriptionType = SubscriptionType.valueOf(value)
+    fun toSubscriptionType(value: String): SubscriptionType =
+        runCatching { SubscriptionType.valueOf(value) }.getOrDefault(SubscriptionType.OTHER)
 
     @TypeConverter
     fun fromChannelSection(value: ChannelSection): String = value.name
