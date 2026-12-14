@@ -337,13 +337,14 @@ class StalkerClient(private val httpClient: OkHttpClient) {
         token: String,
         genreMap: Map<String, String>
     ): List<ChannelEntity> {
-        val url = "$endpoint?type=itv&action=get_all_channels&JsHttpRequest=1-xml"
-        val obj = callStalkerStrict(url, mac, token, contextLabel = "de chargement des chaînes Stalker")
-        val data = when (val jsElem = obj["js"]) {
-            is JsonObject -> jsElem["data"] as? JsonArray
-            is JsonArray -> jsElem
-            else -> null
-        } ?: error("Réponse Stalker invalide lors du chargement des chaînes Live.")
+        // Stalker portals paginate get_all_channels too. Fetching only the first
+        // response silently omitted most live channels on large subscriptions.
+        val data = fetchPagedStalkerData(
+            baseUrl = "$endpoint?type=itv&action=get_all_channels",
+            mac = mac,
+            token = token,
+            contextLabel = "de chargement des chaînes Stalker"
+        )
 
         return data.mapIndexedNotNull { idx, elem ->
             val ch = elem as? JsonObject ?: return@mapIndexedNotNull null
