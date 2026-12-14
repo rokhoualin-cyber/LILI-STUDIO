@@ -16,7 +16,8 @@ object M3uParser {
 
     private val attrRegex = Regex("""([a-zA-Z0-9_-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s,]+))""")
     private val yearRegex = Regex("""\((\d{4})\)""")
-    private val seriesEpisodeRegex = Regex("""(?i)\bS\d{1,2}\s*E\d{1,3}\b""")
+    private val seriesEpisodeRegex = Regex("""(?i)\b(?:S\d{1,2}\s*E\d{1,3}|\d{1,2}\s*[x×]\s*\d{1,3}|season\s*\d{1,2}\s*episode\s*\d{1,3})\b""")
+    private val seriesGroupKeywords = listOf("series", "séries", "serie", "tv shows", "tv-show", "shows", "seasons", "saisons", "episodes", "épisodes")
     private val directProtocols = listOf("http://", "https://", "rtsp://", "rtmp://", "udp://", "rtp://", "srt://", "mms://")
 
     private val sportKeywords = listOf(
@@ -153,16 +154,19 @@ object M3uParser {
             val isAdult = adultKeywords.any { lowerGroup.contains(it) || lowerName.contains(it) }
             val quality = detectQuality(name, resolvedStreamUrl)
 
-            val looksLikeMovieFile = lowerUrl.endsWith(".mp4") ||
-                lowerUrl.endsWith(".mkv") ||
-                lowerUrl.endsWith(".avi") ||
+            val looksLikeMovieFile = listOf(
+                ".mp4", ".mkv", ".avi", ".mov", ".wmv", ".flv", ".webm",
+                ".m4v", ".mpg", ".mpeg"
+            ).any { lowerUrl.endsWith(it) } ||
                 lowerUrl.contains("/movie/") ||
                 movieKeywords.any { lowerGroup.contains(it) }
 
-            // Provider/group labels such as "Netflix" or "Disney+" are not
-            // sufficient evidence that each entry is a series episode. Those
-            // groups often contain films too; use an episode marker or series path.
+            // Series playlists are not always named with S01E01. Respect explicit
+            // series/season/episode groups and common episode-number conventions too.
+            // Generic provider labels (Netflix, Disney+, etc.) are intentionally not
+            // treated as proof of a series because they can contain both films and shows.
             val looksLikeSeries = lowerUrl.contains("/series/") ||
+                seriesGroupKeywords.any { lowerGroup.contains(it) } ||
                 seriesEpisodeRegex.containsMatchIn(name)
 
             when {
