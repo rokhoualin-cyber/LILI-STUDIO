@@ -42,7 +42,7 @@ data class SubscriptionDraft(
         "XTREAM", "XTREAM_CODES", "XTREAMCODE", "XTREAMCODES", "XC", "XC_API" ->
             SubscriptionType.XTREAM
         "M3U8", "HLS", "HTTP_LIVE_STREAMING" -> SubscriptionType.M3U8
-        "STALKER", "MAG", "MINISTRA", "STALKER_PORTAL", "MAG_PORTAL" ->
+        "STALKER", "MAG", "MAC", "MINISTRA", "STALKER_PORTAL", "MAG_PORTAL", "MAC_PORTAL" ->
             SubscriptionType.STALKER
         "M3U", "M3U_URL", "M3U_PLAYLIST", "PLAYLIST", "URL" ->
             SubscriptionType.M3U
