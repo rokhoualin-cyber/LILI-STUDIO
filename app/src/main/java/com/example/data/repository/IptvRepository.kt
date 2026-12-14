@@ -88,6 +88,9 @@ class IptvRepository(
             )
             val newId = db.subscriptionDao().insert(entity)
             val inserted = db.subscriptionDao().getById(newId) ?: entity.copy(id = newId)
+            // The newest saved subscription becomes active immediately. Previous
+            // subscriptions remain stored and can be selected again at any time.
+            db.subscriptionDao().setActive(newId)
             try {
                 val synced = syncSubscriptionInternal(inserted.copy(isActive = true))
                 db.subscriptionDao().setActive(synced.id)
@@ -114,8 +117,9 @@ class IptvRepository(
                     status = "Connexion à vérifier"
                 )
                 db.subscriptionDao().update(pending)
-                if (previousActiveId != null) db.subscriptionDao().setActive(previousActiveId)
-                db.subscriptionDao().getById(newId) ?: pending
+                val activePending = pending.copy(isActive = true)
+                db.subscriptionDao().update(activePending)
+                db.subscriptionDao().getById(newId) ?: activePending
             }
         }
 
@@ -237,6 +241,16 @@ class IptvRepository(
                     db.subscriptionDao().update(updated)
                 }
                 return updated
+            }
+
+            SubscriptionType.OTHER -> {
+                val saved = sub.copy(
+                    status = "Format OTT / STB enregistré - protocole à identifier",
+                    expirationDate = sub.expirationDate.ifBlank { "Non renseignée" },
+                    lastSyncedAt = System.currentTimeMillis()
+                )
+                db.subscriptionDao().update(saved)
+                return saved
             }
 
             SubscriptionType.STALKER -> {
@@ -367,6 +381,7 @@ class IptvRepository(
                     if (cached.isNotEmpty()) cached else throw t
                 }
             }
+            SubscriptionType.OTHER -> emptyList()
             SubscriptionType.STALKER -> {
                 try {
                     val eps = stalkerClient.fetchSeriesEpisodes(
