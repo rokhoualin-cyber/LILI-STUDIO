@@ -384,7 +384,7 @@ class IptvSubscriptionRepairTest {
                 path.contains("action=get_ordered_list") && path.contains("movie_id=500") ->
                     """{"js":{"data":[{"id":"s1","season_number":"1","is_season":"1","cmd":""}]}}"""
                 path.contains("action=get_ordered_list") ->
-                    """{"js":{"data":[{"id":"500","name":"Dune Série","cmd":"","is_series":"1","year":"2024"}]}}"""
+                    """{"js":{"data":[{"id":"500","name":"Dune Série","cmd":"","is_series":"true","year":"2024"}]}}"""
                 path.contains("action=create_link") ->
                     """{"js":{"cmd":"ffmpeg http://127.0.0.1:$portPlaceholder/tokenized/stream.m3u8"}}"""
                 else -> "{}"
