@@ -73,6 +73,9 @@ class StalkerClient(private val httpClient: OkHttpClient) {
         val genreMap = runCatching { fetchGenres(endpoint, mac, token) }.getOrDefault(emptyMap())
         val channels = fetchAllChannels(subscriptionId, endpoint, mac, token, genreMap)
         val vod = fetchVodList(subscriptionId, endpoint, mac, token)
+        if (channels.isEmpty() && vod.isEmpty()) {
+            error("Le portail Stalker est authentifié, mais n'a renvoyé aucune chaîne ni aucun contenu VOD. Synchronisation non validée.")
+        }
 
         StalkerSyncResult(channels = channels, vodItems = vod)
     }
