@@ -903,4 +903,44 @@ class IptvSubscriptionRepairTest {
         }
     }
 
+
+    @Test
+    fun `stalker imports catalogs beyond one hundred pages without a fixed ceiling`() = runBlocking {
+        val livePages = AtomicInteger(0)
+        val vodPages = AtomicInteger(0)
+        val (socket, stop) = startMockHttpServer { _, requestPath, _ ->
+            when {
+                requestPath.contains("action=handshake") ->
+                    MockHttpResponse(body = """{"js":{"token":"large-catalog-token"}}""")
+                requestPath.contains("action=get_profile") ->
+                    MockHttpResponse(body = """{"js":{"blocked":"0"}}""")
+                requestPath.contains("action=get_genres") ->
+                    MockHttpResponse(body = """{"js":[]}""")
+                requestPath.contains("action=get_all_channels") -> {
+                    val page = Regex("[?&]p=(\\d+)").find(requestPath)?.groupValues?.get(1)?.toInt() ?: 1
+                    livePages.incrementAndGet()
+                    val data = if (page <= 101) """[{"id":"live-$page","name":"Live $page","cmd":"http://stream.test/$page"}]""" else "[]"
+                    MockHttpResponse(body = """{"js":{"total_items":101,"max_page_items":1,"data":$data}}""")
+                }
+                requestPath.contains("action=get_ordered_list") -> {
+                    val page = Regex("[?&]p=(\\d+)").find(requestPath)?.groupValues?.get(1)?.toInt() ?: 1
+                    vodPages.incrementAndGet()
+                    val data = if (page <= 101) """[{"id":"vod-$page","name":"Film $page","cmd":"http://stream.test/vod-$page"}]""" else "[]"
+                    MockHttpResponse(body = """{"js":{"total_items":101,"max_page_items":1,"data":$data}}""")
+                }
+                else -> MockHttpResponse(body = """{}""")
+            }
+        }
+        try {
+            val client = StalkerClient(OkHttpClient.Builder().readTimeout(5, TimeUnit.SECONDS).build())
+            val result = client.syncPortal(97L, "http://127.0.0.1:${socket.localPort}/c/", "00:1A:79:AA:BB:CC")
+            assertEquals(101, result.channels.size)
+            assertEquals(101, result.vodItems.size)
+            assertEquals(101, livePages.get())
+            assertEquals(101, vodPages.get())
+        } finally {
+            stop()
+        }
+    }
+
 }
