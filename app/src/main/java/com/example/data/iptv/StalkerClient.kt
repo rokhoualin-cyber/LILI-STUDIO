@@ -404,7 +404,9 @@ class StalkerClient(private val httpClient: OkHttpClient) {
         var expectedTotal: Int? = null
         var pageSize: Int? = null
         var firstPageItemCount: Int? = null
-        val maxPages = 500
+        // Keep VOD pagination bounded like live-channel pagination. A malformed
+        // portal total must not keep the sync spinner running through hundreds of requests.
+        val maxPages = 100
 
         while (page <= maxPages) {
             val url = "$endpoint?type=vod&action=get_ordered_list&p=$page&JsHttpRequest=1-xml"
