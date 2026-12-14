@@ -677,4 +677,31 @@ class IptvSubscriptionRepairTest {
     }
 
 
+    @Test
+    fun `xtream safely encodes series identifiers in episode requests`() = runBlocking {
+        var capturedPath = ""
+        val (socket, stop) = startMockHttpServer { _, path, _ ->
+            capturedPath = path
+            MockHttpResponse(
+                body = """{"episodes":{"1":[{"id":"episode-1","title":"Episode 1","container_extension":"mp4"}]}}"""
+            )
+        }
+        try {
+            val client = XtreamClient(OkHttpClient.Builder().readTimeout(5, TimeUnit.SECONDS).build())
+            val episodes = client.fetchSeriesEpisodes(
+                93L,
+                "http://127.0.0.1:${socket.localPort}",
+                "user",
+                "pass",
+                "series/42?x"
+            )
+            assertTrue("Series identifier must be URL encoded: $capturedPath", capturedPath.contains("series_id=series%2F42%3Fx", ignoreCase = true))
+            assertEquals(1, episodes.size)
+            assertEquals(93L, episodes.single().subscriptionId)
+        } finally {
+            stop()
+        }
+    }
+
+
 }
