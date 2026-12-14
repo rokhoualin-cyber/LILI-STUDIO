@@ -228,7 +228,7 @@ class XtreamClient(private val httpClient: OkHttpClient) {
         val seriesCatMap = runCatching { fetchCategoryMap(baseUrl, username, password, "get_series_categories") }.getOrDefault(emptyMap())
 
         // Stream endpoints MUST propagate real HTTP/network/parse errors instead of returning silent empty lists.
-        val liveArray = fetchJsonArrayStrict(
+        val liveArray = fetchJsonArrayOptional(
             url = buildApiUrl(baseUrl, username, password, "get_live_streams"),
             contextLabel = "de chargement des chaînes Live Xtream"
         )
@@ -272,7 +272,7 @@ class XtreamClient(private val httpClient: OkHttpClient) {
             )
         }
 
-        val vodArray = fetchJsonArrayStrict(
+        val vodArray = fetchJsonArrayOptional(
             url = buildApiUrl(baseUrl, username, password, "get_vod_streams"),
             contextLabel = "de chargement des films VOD Xtream"
         )
@@ -309,7 +309,7 @@ class XtreamClient(private val httpClient: OkHttpClient) {
             )
         }
 
-        val seriesArray = fetchJsonArrayStrict(
+        val seriesArray = fetchJsonArrayOptional(
             url = buildApiUrl(baseUrl, username, password, "get_series"),
             contextLabel = "de chargement des séries Xtream"
         )
@@ -460,6 +460,19 @@ class XtreamClient(private val httpClient: OkHttpClient) {
             builder.addQueryParameter("action", action)
         }
         return builder.build().toString()
+    }
+
+    /**
+     * Xtream providers often expose only the content types included in a package.
+     * A genuine HTTP 404 means this API action is not implemented; other HTTP,
+     * authentication, network and malformed-response errors must remain visible.
+     */
+    private suspend fun fetchJsonArrayOptional(url: String, contextLabel: String): JsonArray {
+        return try {
+            fetchJsonArrayStrict(url, contextLabel)
+        } catch (e: IllegalStateException) {
+            if (e.message.orEmpty().contains("HTTP 404")) JsonArray(emptyList()) else throw e
+        }
     }
 
     private suspend fun fetchJsonArrayStrict(url: String, contextLabel: String): JsonArray {
