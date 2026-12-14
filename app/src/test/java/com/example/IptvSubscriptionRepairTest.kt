@@ -220,6 +220,21 @@ class IptvSubscriptionRepairTest {
         assertEquals(SubscriptionType.OTHER, draft("STB").resolvedType())
         assertEquals(SubscriptionType.OTHER, draft("Unknown provider format").resolvedType())
 
+        // OTT/STB are labels only: supported protocols must be inferred from
+        // the actual connection details so they can be synchronized and played.
+        assertEquals(
+            SubscriptionType.XTREAM,
+            SubscriptionDraft("OTT login", "OTT", "http://panel.example", username = "u", password = "p").resolvedType()
+        )
+        assertEquals(
+            SubscriptionType.STALKER,
+            SubscriptionDraft("STB portal", "STB", "http://portal.example/c/", macAddress = "00:1A:79:12:34:56").resolvedType()
+        )
+        assertEquals(
+            SubscriptionType.M3U8,
+            SubscriptionDraft("OTT HLS", "OTT", "https://cdn.example/live.m3u8").resolvedType()
+        )
+
         assertEquals(
             SubscriptionType.M3U8,
             SubscriptionDraft("Auto", "Unknown", "https://cdn.example/live.m3u8").resolvedType()
