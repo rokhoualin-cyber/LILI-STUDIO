@@ -244,7 +244,7 @@ class StalkerClient(private val httpClient: OkHttpClient) {
         var reportedPageSize: Int? = null
         var firstPageItemCount: Int? = null
         var page = 1
-        val maxPages = 100
+        val maxPages = 500
 
         while (page <= maxPages) {
             val response = callStalkerStrict(
@@ -283,7 +283,9 @@ class StalkerClient(private val httpClient: OkHttpClient) {
             // the condition impossible and can trigger up to 100 slow requests.
             val pageSize = reportedPageSize ?: firstPageItemCount
             if (total == null && pageSize != null && data.size < pageSize) break
-            if (added == 0) break
+            if (added == 0) {
+                error("Le portail Stalker répète les mêmes éléments lors $contextLabel ; le catalogue ne peut pas être déclaré complet.")
+            }
             page++
         }
 
@@ -446,7 +448,9 @@ class StalkerClient(private val httpClient: OkHttpClient) {
                 val effectivePageSize = pageSize ?: firstPageItemCount
                 if (effectivePageSize != null && data.size < effectivePageSize) break
             }
-            if (added == 0) break
+            if (added == 0) {
+                error("Le portail Stalker répète les mêmes éléments lors du chargement VOD ; le catalogue ne peut pas être déclaré complet.")
+            }
             page++
         }
 
