@@ -70,7 +70,12 @@ class StalkerClient(private val httpClient: OkHttpClient) {
         // treat unsupported empty responses as non-fatal, but surface explicit account blocks.
         verifyProfileNonFatal(endpoint, mac, token)
 
-        val genreMap = runCatching { fetchGenres(endpoint, mac, token) }.getOrDefault(emptyMap())
+        val genreMap = try {
+            fetchGenres(endpoint, mac, token)
+        } catch (t: Throwable) {
+            if (t is kotlinx.coroutines.CancellationException) throw t
+            emptyMap()
+        }
         val channels = fetchAllChannels(subscriptionId, endpoint, mac, token, genreMap)
         val vod = fetchVodList(subscriptionId, endpoint, mac, token)
         if (channels.isEmpty() && vod.isEmpty()) {
