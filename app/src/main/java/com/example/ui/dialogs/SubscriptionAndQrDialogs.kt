@@ -167,6 +167,14 @@ fun AddSubscriptionDialog(
                     }
                 }
 
+                if (selectedType == SubscriptionType.OTHER) {
+                    Text(
+                        text = "OTT / STB n'est pas un protocole unique. L'application détecte automatiquement Xtream, M3U/M3U8 ou Stalker à partir du lien, des identifiants ou de l'adresse MAC. Les formats propriétaires non reconnus doivent être pris en charge séparément.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textSecondary
+                    )
+                }
+
                 LiliTextField(
                     value = name,
                     onValueChange = { name = it },
