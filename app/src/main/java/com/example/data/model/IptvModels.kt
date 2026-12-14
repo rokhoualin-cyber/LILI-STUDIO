@@ -48,7 +48,7 @@ data class SubscriptionDraft(
                 SubscriptionType.STALKER
             "M3U", "M3U_URL", "M3U_PLAYLIST", "PLAYLIST", "URL" ->
                 SubscriptionType.M3U
-            "OTT", "STB", "OTT_STB", "OTHER", "AUTRE", "UNKNOWN" -> SubscriptionType.OTHER
+            "OTT", "STB", "OTT_STB", "OTHER", "AUTRE" -> SubscriptionType.OTHER
             else -> {
                 val url = serverUrl.lowercase()
                 when {
