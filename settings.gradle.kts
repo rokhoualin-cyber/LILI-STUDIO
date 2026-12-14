@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "LILI8K"
+rootProject.name = "LILI STUDIO"
 
 include(":app")
