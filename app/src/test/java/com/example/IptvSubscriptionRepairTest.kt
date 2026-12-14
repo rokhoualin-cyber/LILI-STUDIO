@@ -799,4 +799,44 @@ class IptvSubscriptionRepairTest {
         assertEquals("http://cdn.example/live/channel.m3u8", resolved)
     }
 
+
+    @Test
+    fun `stalker stops at short final pages when portal omits pagination metadata`() = runBlocking {
+        val livePages = mutableListOf<Int>()
+        val vodPages = mutableListOf<Int>()
+        val (socket, stop) = startMockHttpServer { _, path, _ ->
+            when {
+                path.contains("action=handshake") ->
+                    MockHttpResponse(body = """{"js":{"token":"no-meta-token"}}""")
+                path.contains("action=get_profile") ->
+                    MockHttpResponse(body = """{"js":{"blocked":"0"}}""")
+                path.contains("action=get_genres") ->
+                    MockHttpResponse(body = """{"js":[]}""")
+                path.contains("action=get_all_channels") -> {
+                    val page = Regex("[?&]p=(\\d+)").find(path)?.groupValues?.get(1)?.toInt() ?: 1
+                    livePages += page
+                    if (page == 1) MockHttpResponse(body = """{"js":{"data":[{"id":"l1","name":"Live 1","cmd":"http://stream.test/1"},{"id":"l2","name":"Live 2","cmd":"http://stream.test/2"}]}}""")
+                    else MockHttpResponse(body = """{"js":{"data":[{"id":"l3","name":"Live 3","cmd":"http://stream.test/3"}]}}""")
+                }
+                path.contains("action=get_ordered_list") -> {
+                    val page = Regex("[?&]p=(\\d+)").find(path)?.groupValues?.get(1)?.toInt() ?: 1
+                    vodPages += page
+                    if (page == 1) MockHttpResponse(body = """{"js":{"data":[{"id":"v1","name":"Film 1","cmd":"http://stream.test/v1"},{"id":"v2","name":"Film 2","cmd":"http://stream.test/v2"}]}}""")
+                    else MockHttpResponse(body = """{"js":{"data":[{"id":"v3","name":"Film 3","cmd":"http://stream.test/v3"}]}}""")
+                }
+                else -> MockHttpResponse(body = """{}""")
+            }
+        }
+        try {
+            val client = StalkerClient(OkHttpClient.Builder().readTimeout(5, TimeUnit.SECONDS).build())
+            val result = client.syncPortal(96L, "http://127.0.0.1:${socket.localPort}/c/", "00:1A:79:AA:BB:CC")
+            assertEquals(listOf(1, 2), livePages)
+            assertEquals(listOf(1, 2), vodPages)
+            assertEquals(3, result.channels.size)
+            assertEquals(3, result.vodItems.size)
+        } finally {
+            stop()
+        }
+    }
+
 }
