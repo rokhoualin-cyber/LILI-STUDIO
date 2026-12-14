@@ -55,7 +55,7 @@ data class SubscriptionDraft(
                     url.contains(".m3u8") -> SubscriptionType.M3U8
                     url.contains(".m3u") || url.contains("get.php") || url.contains("playlist") ->
                         SubscriptionType.M3U
-                    macAddress.isNotBlank() || url.contains("stalker_portal") || url.contains("/c/") ->
+                    macAddress.filter { it.isLetterOrDigit() }.length >= 12 || url.contains("stalker_portal") || url.contains("/c/") ->
                         SubscriptionType.STALKER
                     username.isNotBlank() && password.isNotBlank() -> SubscriptionType.XTREAM
                     else -> SubscriptionType.OTHER
