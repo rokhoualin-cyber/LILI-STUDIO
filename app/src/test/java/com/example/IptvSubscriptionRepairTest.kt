@@ -880,7 +880,7 @@ class IptvSubscriptionRepairTest {
 
 
     @Test
-    fun `stalker stops at short final pages when portal omits pagination metadata`() = runBlocking {
+    fun `stalker stops when portal repeats final page without pagination metadata`() = runBlocking {
         val livePages = mutableListOf<Int>()
         val vodPages = mutableListOf<Int>()
         val (socket, stop) = startMockHttpServer { _, path, _ ->
@@ -909,8 +909,8 @@ class IptvSubscriptionRepairTest {
         try {
             val client = StalkerClient(OkHttpClient.Builder().readTimeout(5, TimeUnit.SECONDS).build())
             val result = client.syncPortal(96L, "http://127.0.0.1:${socket.localPort}/c/", "00:1A:79:AA:BB:CC")
-            assertEquals(listOf(1, 2), livePages)
-            assertEquals(listOf(1, 2), vodPages)
+            assertEquals(listOf(1, 2, 3), livePages)
+            assertEquals(listOf(1, 2, 3), vodPages)
             assertEquals(3, result.channels.size)
             assertEquals(3, result.vodItems.size)
         } finally {
