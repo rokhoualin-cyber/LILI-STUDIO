@@ -184,7 +184,11 @@ class Lili8kViewModel(application: Application) : AndroidViewModel(application) 
                 _uiState.update {
                     it.copy(
                         isSyncing = false,
-                        statusMessage = "${sub.name} mis à jour (${sub.channelCount} chaînes, ${sub.movieCount} films, ${sub.seriesCount} séries)."
+                        statusMessage = if (sub.status == "Connexion à vérifier") {
+                            "${sub.name} enregistré. Connexion à vérifier ; vos contenus déjà chargés sont conservés."
+                        } else {
+                            "${sub.name} mis à jour (${sub.channelCount} chaînes, ${sub.movieCount} films, ${sub.seriesCount} séries)."
+                        }
                     )
                 }
             }.onFailure { err ->
@@ -217,7 +221,11 @@ class Lili8kViewModel(application: Application) : AndroidViewModel(application) 
                 _uiState.update {
                     it.copy(
                         isSyncing = false,
-                        statusMessage = "${sub.name} synchronisé (${sub.channelCount} chaînes, ${sub.movieCount} films, ${sub.seriesCount} séries)."
+                        statusMessage = if (sub.status == "Connexion à vérifier") {
+                            "${sub.name} enregistré. Connexion à vérifier ; vous pourrez relancer le chargement plus tard."
+                        } else {
+                            "${sub.name} synchronisé (${sub.channelCount} chaînes, ${sub.movieCount} films, ${sub.seriesCount} séries)."
+                        }
                     )
                 }
             }.onFailure { err ->
