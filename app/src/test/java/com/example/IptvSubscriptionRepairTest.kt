@@ -174,6 +174,32 @@ class IptvSubscriptionRepairTest {
         assertTrue(parsedHtml.vodItems.isEmpty())
     }
 
+    @Test
+    fun `m3u classifies explicit series groups and common episode names plus extended movie formats`() {
+        val playlist = """
+            #EXTM3U
+            #EXTINF:-1 group-title="Series",Show Name 1x02
+            https://cdn.example/episode-one.mkv
+            #EXTINF:-1 group-title="Séries",Autre émission - Saison 2 Episode 3
+            https://cdn.example/episode-two.mp4
+            #EXTINF:-1 group-title="Films",Film Web
+            https://cdn.example/movie.webm?token=abc
+            #EXTINF:-1 group-title="Films",Film Mobile
+            https://cdn.example/movie.m4v
+        """.trimIndent()
+
+        val result = M3uParser.parse(
+            content = playlist,
+            subscriptionId = 79L,
+            directStreamUrl = "https://panel.example/playlist.m3u"
+        )
+
+        assertEquals(0, result.channels.size)
+        assertEquals(4, result.vodItems.size)
+        assertEquals(2, result.vodItems.count { it.mediaType == VodType.SERIES })
+        assertEquals(2, result.vodItems.count { it.mediaType == VodType.MOVIE })
+    }
+
     // -------------------------------------------------------------------------
     // 2. XTREAM CODES AUTH, EXPIRY EDGE CASES, OPTIONAL CATEGORIES, RETRIES & ERRORS
     // -------------------------------------------------------------------------
