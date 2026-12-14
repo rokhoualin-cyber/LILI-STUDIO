@@ -138,95 +138,78 @@ class StalkerClient(private val httpClient: OkHttpClient) {
         val token = handshake(endpoint, mac)
         verifyProfileNonFatal(endpoint, mac, token)
 
-        val url = "$endpoint?type=vod&action=get_ordered_list&movie_id=${URLEncoder.encode(seriesExternalId, "UTF-8")}&p=1&JsHttpRequest=1-xml"
-        val obj = callStalkerStrict(url, mac, token, contextLabel = "de chargement des épisodes Stalker")
-        val js = obj["js"] as? JsonObject
-        val data = js?.get("data") as? JsonArray
+        fun toEpisode(item: JsonObject, index: Int, seasonNumber: Int): EpisodeEntity? {
+            val cmd = item.str("cmd").orEmpty()
+            if (cmd.isBlank()) return null
+            val episodeNumber = item.str("series_number")?.toIntOrNull()
+                ?: item.str("episode_num")?.toIntOrNull()
+                ?: (index + 1)
+            val cleaned = stripCommandPrefix(cmd)
+            val stream = if (cleaned.startsWith("http://", true) ||
+                cleaned.startsWith("https://", true) || cleaned.startsWith("rtsp://", true)
+            ) cleaned else encodeEpisodeCommandUrl(cmd)
+            return EpisodeEntity(
+                subscriptionId = subscriptionId,
+                seriesExternalId = seriesExternalId,
+                seasonNumber = item.str("season_number")?.toIntOrNull() ?: seasonNumber,
+                episodeNumber = episodeNumber,
+                title = item.str("name").orEmpty().ifBlank { "Épisode $episodeNumber" },
+                duration = item.str("time").orEmpty(),
+                synopsis = item.str("description").orEmpty(),
+                streamUrl = stream,
+                stillUrl = item.str("screenshot_uri").orEmpty()
+            )
+        }
 
-        if (data != null && data.isNotEmpty()) {
-            val directEpisodes = data.mapIndexedNotNull { idx, elem ->
-                val ep = elem as? JsonObject ?: return@mapIndexedNotNull null
-                val epCmd = ep.str("cmd").orEmpty()
-                if (epCmd.isBlank()) return@mapIndexedNotNull null
-                val epNum = ep.str("series_number")?.toIntOrNull()
-                    ?: ep.str("episode_num")?.toIntOrNull()
-                    ?: (idx + 1)
-                val seasonNum = ep.str("season_number")?.toIntOrNull() ?: 1
-                val title = ep.str("name").orEmpty().ifBlank { "Épisode $epNum" }
-                val stripped = stripCommandPrefix(epCmd)
-                val storedStream = if (stripped.startsWith("http://", ignoreCase = true) || stripped.startsWith("https://", ignoreCase = true)) {
-                    stripped
-                } else {
-                    encodeEpisodeCommandUrl(epCmd)
-                }
-                EpisodeEntity(
-                    subscriptionId = subscriptionId,
-                    seriesExternalId = seriesExternalId,
-                    seasonNumber = seasonNum,
-                    episodeNumber = epNum,
-                    title = title,
-                    duration = ep.str("time").orEmpty(),
-                    synopsis = ep.str("description").orEmpty(),
-                    streamUrl = storedStream,
-                    stillUrl = ep.str("screenshot_uri").orEmpty()
-                )
-            }
-            if (directEpisodes.isNotEmpty()) {
-                return@withContext directEpisodes.sortedWith(compareBy({ it.seasonNumber }, { it.episodeNumber }))
-            }
+        val seriesQuery = "$endpoint?type=vod&action=get_ordered_list&movie_id=${URLEncoder.encode(seriesExternalId, "UTF-8")}"
+        val seriesItems = fetchPagedStalkerData(
+            baseUrl = seriesQuery,
+            mac = mac,
+            token = token,
+            contextLabel = "de chargement des épisodes Stalker"
+        )
 
-            // Handle portals that return seasons first (is_season == "1" or cmd blank with id)
-            val seasonResults = mutableListOf<EpisodeEntity>()
-            data.forEachIndexed { sIdx, sElem ->
-                val seasonObj = sElem as? JsonObject ?: return@forEachIndexed
-                val seasonId = seasonObj.str("id") ?: return@forEachIndexed
-                val seasonNum = seasonObj.str("season_number")?.toIntOrNull() ?: (sIdx + 1)
-                val seasonUrl = "$endpoint?type=vod&action=get_ordered_list&movie_id=${URLEncoder.encode(seriesExternalId, "UTF-8")}&season_id=${URLEncoder.encode(seasonId, "UTF-8")}&p=1&JsHttpRequest=1-xml"
-                val seasonResp = runCatching {
-                    callStalkerStrict(seasonUrl, mac, token, contextLabel = "de saison Stalker", maxAttempts = 2)
-                }.getOrNull() ?: return@forEachIndexed
-                val epArr = (seasonResp["js"] as? JsonObject)?.get("data") as? JsonArray ?: return@forEachIndexed
-                epArr.forEachIndexed { eIdx, eElem ->
-                    val epObj = eElem as? JsonObject ?: return@forEachIndexed
-                    val epCmd = epObj.str("cmd").orEmpty()
-                    if (epCmd.isBlank()) return@forEachIndexed
-                    val epNum = epObj.str("series_number")?.toIntOrNull()
-                        ?: epObj.str("episode_num")?.toIntOrNull()
-                        ?: (eIdx + 1)
-                    val title = epObj.str("name").orEmpty().ifBlank { "Épisode $epNum" }
-                    val stripped = stripCommandPrefix(epCmd)
-                    val storedStream = if (stripped.startsWith("http://", ignoreCase = true) || stripped.startsWith("https://", ignoreCase = true)) {
-                        stripped
-                    } else {
-                        encodeEpisodeCommandUrl(epCmd)
-                    }
-                    seasonResults.add(
-                        EpisodeEntity(
-                            subscriptionId = subscriptionId,
-                            seriesExternalId = seriesExternalId,
-                            seasonNumber = seasonNum,
-                            episodeNumber = epNum,
-                            title = title,
-                            duration = epObj.str("time").orEmpty(),
-                            synopsis = epObj.str("description").orEmpty(),
-                            streamUrl = storedStream,
-                            stillUrl = epObj.str("screenshot_uri").orEmpty()
-                        )
-                    )
-                }
-            }
-            if (seasonResults.isNotEmpty()) {
-                return@withContext seasonResults.sortedWith(compareBy({ it.seasonNumber }, { it.episodeNumber }))
+        val directEpisodes = seriesItems.mapIndexedNotNull { index, elem ->
+            val item = elem as? JsonObject ?: return@mapIndexedNotNull null
+            toEpisode(item, index, 1)
+        }
+        if (directEpisodes.isNotEmpty()) {
+            return@withContext directEpisodes
+                .distinctBy { "${it.seasonNumber}:${it.episodeNumber}:${it.streamUrl}" }
+                .sortedWith(compareBy({ it.seasonNumber }, { it.episodeNumber }))
+        }
+
+        // Some portals return a list of seasons first. Fetch every page of every season;
+        // a failed season request must not be silently reported as a complete series.
+        val seasonResults = mutableListOf<EpisodeEntity>()
+        for ((seasonIndex, element) in seriesItems.withIndex()) {
+            val season = element as? JsonObject ?: continue
+            val seasonId = season.str("id")?.takeIf { it.isNotBlank() } ?: continue
+            val seasonNumber = season.str("season_number")?.toIntOrNull() ?: (seasonIndex + 1)
+            val seasonQuery = "$seriesQuery&season_id=${URLEncoder.encode(seasonId, "UTF-8")}"
+            val episodeItems = fetchPagedStalkerData(
+                baseUrl = seasonQuery,
+                mac = mac,
+                token = token,
+                contextLabel = "des épisodes de la saison $seasonNumber Stalker"
+            )
+            episodeItems.forEachIndexed { index, episodeElement ->
+                val episode = episodeElement as? JsonObject ?: return@forEachIndexed
+                toEpisode(episode, index, seasonNumber)?.let(seasonResults::add)
             }
         }
 
+        if (seasonResults.isNotEmpty()) {
+            return@withContext seasonResults
+                .distinctBy { "${it.seasonNumber}:${it.episodeNumber}:${it.streamUrl}" }
+                .sortedWith(compareBy({ it.seasonNumber }, { it.episodeNumber }))
+        }
+
         if (fallbackCmd.isNotBlank()) {
-            val stripped = stripCommandPrefix(fallbackCmd)
-            val storedStream = if (stripped.startsWith("http://", ignoreCase = true) || stripped.startsWith("https://", ignoreCase = true)) {
-                stripped
-            } else {
-                encodeEpisodeCommandUrl(fallbackCmd)
-            }
+            val cleaned = stripCommandPrefix(fallbackCmd)
+            val stream = if (cleaned.startsWith("http://", true) ||
+                cleaned.startsWith("https://", true) || cleaned.startsWith("rtsp://", true)
+            ) cleaned else encodeEpisodeCommandUrl(fallbackCmd)
             return@withContext listOf(
                 EpisodeEntity(
                     subscriptionId = subscriptionId,
@@ -234,11 +217,67 @@ class StalkerClient(private val httpClient: OkHttpClient) {
                     seasonNumber = 1,
                     episodeNumber = 1,
                     title = "Épisode 1",
-                    streamUrl = storedStream
+                    streamUrl = stream
                 )
             )
         }
         emptyList()
+    }
+
+    private suspend fun fetchPagedStalkerData(
+        baseUrl: String,
+        mac: String,
+        token: String,
+        contextLabel: String
+    ): List<kotlinx.serialization.json.JsonElement> {
+        val collected = mutableListOf<kotlinx.serialization.json.JsonElement>()
+        val seenIds = mutableSetOf<String>()
+        var expectedTotal: Int? = null
+        var reportedPageSize: Int? = null
+        var page = 1
+        val maxPages = 100
+
+        while (page <= maxPages) {
+            val response = callStalkerStrict(
+                "$baseUrl&p=$page&JsHttpRequest=1-xml",
+                mac,
+                token,
+                contextLabel = "$contextLabel (page $page)"
+            )
+            val js = response["js"]
+            val jsObject = js as? JsonObject
+            val data = when (js) {
+                is JsonObject -> js["data"] as? JsonArray
+                is JsonArray -> js
+                else -> null
+            } ?: error("Réponse Stalker invalide lors $contextLabel : liste absente (page $page).")
+
+            jsObject?.str("total_items")?.toIntOrNull()?.takeIf { it >= 0 }?.let { expectedTotal = it }
+            jsObject?.str("max_page_items")?.toIntOrNull()?.takeIf { it > 0 }?.let { reportedPageSize = it }
+
+            var added = 0
+            for (item in data) {
+                val obj = item as? JsonObject
+                val id = obj?.str("id")?.takeIf { it.isNotBlank() }
+                if (id == null || seenIds.add(id)) {
+                    collected.add(item)
+                    if (id != null) added++
+                }
+            }
+
+            if (data.isEmpty()) break
+            val total = expectedTotal
+            if (total != null && collected.size >= total) break
+            val pageSize = reportedPageSize ?: data.size
+            if (total == null && data.size < pageSize) break
+            if (added == 0) break
+            page++
+        }
+
+        if (page > maxPages) {
+            error("Le catalogue $contextLabel dépasse la limite de sécurité de $maxPages pages.")
+        }
+        return collected
     }
 
     private suspend fun handshake(endpoint: String, mac: String): String {
