@@ -17,6 +17,7 @@ import com.example.data.model.PlaybackRequest
 import com.example.data.model.SubscriptionDraft
 import com.example.data.model.SubscriptionType
 import com.example.data.model.VodType
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import okhttp3.OkHttpClient
 import java.util.Locale
@@ -313,6 +314,7 @@ class IptvRepository(
                     }
                     eps
                 } catch (t: Throwable) {
+                    if (t is CancellationException) throw t
                     val cached = db.episodeDao().getEpisodesOnce(sub.id, series.externalId)
                     if (cached.isNotEmpty()) cached else throw t
                 }
