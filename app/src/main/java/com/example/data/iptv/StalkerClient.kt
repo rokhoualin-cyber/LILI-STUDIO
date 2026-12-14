@@ -93,12 +93,15 @@ class StalkerClient(private val httpClient: OkHttpClient) {
     ): String? = withContext(Dispatchers.IO) {
         val trimmedCmd = cmd.trim()
         if (trimmedCmd.isEmpty()) return@withContext null
+        val normalizedCmd = stripCommandPrefix(trimmedCmd)
 
-        val directHttp = trimmedCmd.startsWith("http://", ignoreCase = true) ||
-            trimmedCmd.startsWith("https://", ignoreCase = true) ||
-            trimmedCmd.startsWith("rtsp://", ignoreCase = true)
+        // MAG portals commonly prefix direct URLs with ffmpeg/ffrt/auto.
+        // Resolve those locally instead of needlessly calling create_link.
+        val directHttp = normalizedCmd.startsWith("http://", ignoreCase = true) ||
+            normalizedCmd.startsWith("https://", ignoreCase = true) ||
+            normalizedCmd.startsWith("rtsp://", ignoreCase = true)
         if (directHttp) {
-            return@withContext trimmedCmd
+            return@withContext normalizedCmd
         }
 
         val endpoint = resolvePortalEndpoint(portalUrl)
