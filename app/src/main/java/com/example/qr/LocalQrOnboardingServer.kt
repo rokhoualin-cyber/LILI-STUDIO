@@ -34,7 +34,9 @@ class LocalQrOnboardingServer(
 
     fun start(): String? {
         stop()
-        val ip = findLocalIpv4Address() ?: "127.0.0.1"
+        // A localhost QR is unusable from a phone. Do not display a QR
+        // unless the TV has a real LAN address reachable by another device.
+        val ip = findLocalIpv4Address() ?: return null
         val socket = runCatching { ServerSocket(8488) }.getOrElse {
             runCatching { ServerSocket(0) }.getOrNull()
         } ?: return null
