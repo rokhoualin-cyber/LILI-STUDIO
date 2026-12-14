@@ -5,6 +5,8 @@ import com.example.data.iptv.M3uParser
 import com.example.data.iptv.StalkerClient
 import com.example.data.iptv.XtreamClient
 import com.example.data.model.ChannelSection
+import com.example.data.model.SubscriptionDraft
+import com.example.data.model.SubscriptionType
 import com.example.data.model.VodType
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
@@ -198,6 +200,22 @@ class IptvSubscriptionRepairTest {
         assertEquals(4, result.vodItems.size)
         assertEquals(2, result.vodItems.count { it.mediaType == VodType.SERIES })
         assertEquals(2, result.vodItems.count { it.mediaType == VodType.MOVIE })
+    }
+
+    @Test
+    fun `subscription type aliases resolve to their matching IPTV protocol`() {
+        fun draft(type: String) = SubscriptionDraft(
+            name = "Test",
+            type = type,
+            serverUrl = "http://provider.example"
+        )
+
+        assertEquals(SubscriptionType.XTREAM, draft("Xtream Codes").resolvedType())
+        assertEquals(SubscriptionType.XTREAM, draft("XC API").resolvedType())
+        assertEquals(SubscriptionType.M3U8, draft("HLS").resolvedType())
+        assertEquals(SubscriptionType.M3U, draft("M3U Playlist").resolvedType())
+        assertEquals(SubscriptionType.STALKER, draft("MAG Portal").resolvedType())
+        assertEquals(SubscriptionType.STALKER, draft("Ministra").resolvedType())
     }
 
     // -------------------------------------------------------------------------
