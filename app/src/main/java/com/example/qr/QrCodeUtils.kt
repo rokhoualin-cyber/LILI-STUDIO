@@ -80,7 +80,8 @@ object QrCodeUtils {
                 false
             )
             val binaryBitmap = BinaryBitmap(HybridBinarizer(source))
-            MultiFormatReader().decode(binaryBitmap).text
+            val hints = mapOf(DecodeHintType.TRY_HARDER to true)
+            MultiFormatReader().decode(binaryBitmap, hints).text
         }.getOrNull()
     }
 
