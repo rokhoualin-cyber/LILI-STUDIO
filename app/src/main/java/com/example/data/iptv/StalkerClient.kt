@@ -280,7 +280,7 @@ class StalkerClient(private val httpClient: OkHttpClient) {
             if (total != null && collected.size >= total) break
             // Regression guard: when the portal omits pagination metadata, compare later pages
             // with the first page's size. Comparing data.size with itself makes
-            // the condition impossible and can trigger up to 100 slow requests.
+            // the condition impossible and can trigger hundreds of slow requests.
             val pageSize = reportedPageSize ?: firstPageItemCount
             if (total == null && pageSize != null && data.size < pageSize) break
             if (added == 0) {
@@ -406,7 +406,7 @@ class StalkerClient(private val httpClient: OkHttpClient) {
         var expectedTotal: Int? = null
         var pageSize: Int? = null
         var firstPageItemCount: Int? = null
-        val maxPages = 100
+        val maxPages = 500
 
         while (page <= maxPages) {
             val url = "$endpoint?type=vod&action=get_ordered_list&p=$page&JsHttpRequest=1-xml"
