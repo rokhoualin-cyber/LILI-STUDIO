@@ -43,6 +43,15 @@ class IptvRepository(
     private val xtreamClient = XtreamClient(httpClient)
     private val stalkerClient = StalkerClient(httpClient)
 
+    // Preserve structured concurrency: cancellation must propagate, not become Result.failure.
+    private suspend fun <T> resultOf(block: suspend () -> T): Result<T> = try {
+        Result.success(block())
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (t: Throwable) {
+        Result.failure(t)
+    }
+
     val subscriptions: Flow<List<SubscriptionEntity>> = db.subscriptionDao().observeAll()
     val activeSubscription: Flow<SubscriptionEntity?> = db.subscriptionDao().observeActive()
     val allChannels: Flow<List<ChannelEntity>> = db.channelDao().observeAll()
@@ -63,7 +72,7 @@ class IptvRepository(
         db.episodeDao().observeEpisodes(subscriptionId, seriesExternalId)
 
     suspend fun addAndSyncSubscription(draft: SubscriptionDraft): Result<SubscriptionEntity> =
-        runCatching {
+        resultOf {
             val type = draft.resolvedType()
             val previousActiveId = db.subscriptionDao().getActiveOnce()?.id
             val entity = SubscriptionEntity(
@@ -100,7 +109,7 @@ class IptvRepository(
     suspend fun updateAndSyncSubscription(
         subscriptionId: Long,
         draft: SubscriptionDraft
-    ): Result<SubscriptionEntity> = runCatching {
+    ): Result<SubscriptionEntity> = resultOf {
         val existing = db.subscriptionDao().getById(subscriptionId)
             ?: error("Abonnement introuvable.")
         val type = draft.resolvedType()
@@ -121,7 +130,7 @@ class IptvRepository(
         db.subscriptionDao().getById(synced.id) ?: synced
     }
 
-    suspend fun syncSubscription(subscriptionId: Long): Result<SubscriptionEntity> = runCatching {
+    suspend fun syncSubscription(subscriptionId: Long): Result<SubscriptionEntity> = resultOf {
         val sub = db.subscriptionDao().getById(subscriptionId)
             ?: error("Abonnement introuvable.")
         syncSubscriptionInternal(sub)
