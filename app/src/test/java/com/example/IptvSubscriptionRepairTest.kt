@@ -219,6 +219,23 @@ class IptvSubscriptionRepairTest {
         assertEquals(SubscriptionType.OTHER, draft("OTT").resolvedType())
         assertEquals(SubscriptionType.OTHER, draft("STB").resolvedType())
         assertEquals(SubscriptionType.OTHER, draft("Unknown provider format").resolvedType())
+
+        assertEquals(
+            SubscriptionType.M3U8,
+            SubscriptionDraft("Auto", "Unknown", "https://cdn.example/live.m3u8").resolvedType()
+        )
+        assertEquals(
+            SubscriptionType.M3U,
+            SubscriptionDraft("Auto", "Unknown", "https://panel.example/get.php?username=u").resolvedType()
+        )
+        assertEquals(
+            SubscriptionType.STALKER,
+            SubscriptionDraft("Auto", "Unknown", "http://portal.example/c/", macAddress = "00:1A:79:12:34:56").resolvedType()
+        )
+        assertEquals(
+            SubscriptionType.XTREAM,
+            SubscriptionDraft("Auto", "Unknown", "http://panel.example", username = "u", password = "p").resolvedType()
+        )
     }
 
     // -------------------------------------------------------------------------
