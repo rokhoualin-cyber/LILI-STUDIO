@@ -546,4 +546,43 @@ class IptvSubscriptionRepairTest {
         }
     }
 
+
+    @Test
+    fun `stalker loads every paginated vod page and keeps unique items`() = runBlocking {
+        val requestedPages = mutableListOf<Int>()
+        val (socket, stop) = startMockHttpServer { _, path, _ ->
+            when {
+                path.contains("action=handshake") ->
+                    MockHttpResponse(body = """{"js":{"token":"page-token"}}""")
+                path.contains("action=get_profile") ->
+                    MockHttpResponse(body = """{"js":{"blocked":"0"}}""")
+                path.contains("action=get_genres") ->
+                    MockHttpResponse(body = """{"js":[]}""")
+                path.contains("action=get_all_channels") ->
+                    MockHttpResponse(body = """{"js":{"data":[{"id":"live-1","name":"Live test","cmd":"http://stream.test/live"}]}}""")
+                path.contains("action=get_ordered_list") -> {
+                    val page = Regex("[?&]p=(\\d+)").find(path)?.groupValues?.get(1)?.toInt() ?: 1
+                    requestedPages += page
+                    if (page == 1) {
+                        MockHttpResponse(body = """{"js":{"total_items":"3","max_page_items":"2","data":[{"id":"movie-1","name":"Film 1","cmd":"ffmpeg http://stream.test/1"},{"id":"movie-2","name":"Film 2","cmd":"ffmpeg http://stream.test/2"}]}}""")
+                    } else {
+                        MockHttpResponse(body = """{"js":{"total_items":"3","max_page_items":"2","data":[{"id":"movie-3","name":"Film 3","cmd":"ffmpeg http://stream.test/3"}]}}""")
+                    }
+                }
+                else -> MockHttpResponse(body = """{}""")
+            }
+        }
+        try {
+            val client = StalkerClient(OkHttpClient.Builder().readTimeout(5, TimeUnit.SECONDS).build())
+            val result = client.syncPortal(91L, "http://127.0.0.1:${socket.localPort}/c/", "00:1A:79:AA:BB:CC")
+            assertEquals(listOf(1, 2), requestedPages)
+            assertEquals(3, result.vodItems.size)
+            assertEquals(listOf("movie-1", "movie-2", "movie-3"), result.vodItems.map { it.externalId })
+            assertTrue(result.vodItems.all { it.subscriptionId == 91L })
+        } finally {
+            stop()
+        }
+    }
+
+
 }
