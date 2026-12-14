@@ -704,4 +704,43 @@ class IptvSubscriptionRepairTest {
     }
 
 
+
+
+    @Test
+    fun `stalker loads every paginated live channel page`() = runBlocking {
+        val requestedPages = mutableListOf<Int>()
+        val (socket, stop) = startMockHttpServer { _, path, _ ->
+            when {
+                path.contains("action=handshake") ->
+                    MockHttpResponse(body = """{"js":{"token":"live-page-token"}}""")
+                path.contains("action=get_profile") ->
+                    MockHttpResponse(body = """{"js":{"blocked":"0"}}""")
+                path.contains("action=get_genres") ->
+                    MockHttpResponse(body = """{"js":[]}""")
+                path.contains("action=get_all_channels") -> {
+                    val page = Regex("[?&]p=(\\d+)").find(path)?.groupValues?.get(1)?.toInt() ?: 1
+                    requestedPages += page
+                    if (page == 1) {
+                        MockHttpResponse(body = """{"js":{"total_items":"3","max_page_items":"2","data":[{"id":"live-1","name":"Channel 1","cmd":"http://stream.test/1"},{"id":"live-2","name":"Channel 2","cmd":"http://stream.test/2"}]}}""")
+                    } else {
+                        MockHttpResponse(body = """{"js":{"total_items":"3","max_page_items":"2","data":[{"id":"live-3","name":"Channel 3","cmd":"http://stream.test/3"}]}}""")
+                    }
+                }
+                path.contains("action=get_ordered_list") ->
+                    MockHttpResponse(body = """{"js":{"data":[]}}""")
+                else -> MockHttpResponse(body = """{}""")
+            }
+        }
+        try {
+            val client = StalkerClient(OkHttpClient.Builder().readTimeout(5, TimeUnit.SECONDS).build())
+            val result = client.syncPortal(94L, "http://127.0.0.1:${socket.localPort}/c/", "00:1A:79:AA:BB:CC")
+            assertEquals(listOf(1, 2), requestedPages)
+            assertEquals(3, result.channels.size)
+            assertEquals(listOf("live-1", "live-2", "live-3"), result.channels.map { it.externalId })
+            assertTrue(result.channels.all { it.subscriptionId == 94L })
+        } finally {
+            stop()
+        }
+    }
+
 }
