@@ -26,7 +26,7 @@ class LocalQrOnboardingServer(
 ) {
     private var serverSocket: ServerSocket? = null
     private var acceptJob: Job? = null
-    private val sessionToken = UUID.randomUUID().toString().take(8)
+    private val sessionToken = UUID.randomUUID().toString().replace("-", "")
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
     var activeUrl: String? = null
