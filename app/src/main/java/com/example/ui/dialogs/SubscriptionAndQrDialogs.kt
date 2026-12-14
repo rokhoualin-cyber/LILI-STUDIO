@@ -206,12 +206,26 @@ fun AddSubscriptionDialog(
                     )
                 }
 
-                if (selectedType == SubscriptionType.STALKER) {
+                if (selectedType == SubscriptionType.STALKER || selectedType == SubscriptionType.OTHER) {
                     LiliTextField(
                         value = macAddress,
                         onValueChange = { macAddress = it },
-                        label = "Adresse MAC",
+                        label = "Adresse MAC (optionnelle)",
                         placeholder = "00:1A:79:12:34:56"
+                    )
+                }
+
+                if (selectedType == SubscriptionType.OTHER) {
+                    LiliTextField(
+                        value = username,
+                        onValueChange = { username = it },
+                        label = "Identifiant (si fourni)"
+                    )
+                    LiliTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        label = "Mot de passe (si fourni)",
+                        isPassword = true
                     )
                 }
 
