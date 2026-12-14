@@ -162,9 +162,11 @@ object M3uParser {
                 lowerUrl.contains("/movie/") ||
                 movieKeywords.any { lowerGroup.contains(it) }
 
+            // Provider/group labels such as "Netflix" or "Disney+" are not
+            // sufficient evidence that each entry is a series episode. Those
+            // groups often contain films too; use an episode marker or series path.
             val looksLikeSeries = lowerUrl.contains("/series/") ||
-                seriesEpisodeRegex.containsMatchIn(name) ||
-                seriesKeywords.any { lowerGroup.contains(it) }
+                seriesEpisodeRegex.containsMatchIn(name)
 
             when {
                 looksLikeSeries -> {
