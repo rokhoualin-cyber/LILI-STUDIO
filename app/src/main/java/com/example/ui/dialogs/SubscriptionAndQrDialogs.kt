@@ -94,6 +94,9 @@ fun AddSubscriptionDialog(
     var macAddress by remember(initialSubscription) {
         mutableStateOf(initialSubscription?.macAddress?.ifBlank { "00:1A:79:" } ?: "00:1A:79:")
     }
+    var expirationDate by remember(initialSubscription) {
+        mutableStateOf(initialSubscription?.expirationDate?.takeUnless { it == "Non renseignée" || it == "Sans expiration" || it == "Illimité" }.orEmpty())
+    }
     var errorText by remember { mutableStateOf<String?>(null) }
 
     Dialog(
@@ -229,6 +232,13 @@ fun AddSubscriptionDialog(
                     )
                 }
 
+                LiliTextField(
+                    value = expirationDate,
+                    onValueChange = { expirationDate = it },
+                    label = "Date d'expiration (optionnelle)",
+                    placeholder = "AAAA-MM-JJ ou laisser vide"
+                )
+
                 if (errorText != null) {
                     Text(
                         text = errorText.orEmpty(),
@@ -253,7 +263,8 @@ fun AddSubscriptionDialog(
                                         serverUrl = serverUrl,
                                         username = username,
                                         password = password,
-                                        macAddress = macAddress
+                                        macAddress = macAddress,
+                                        expirationDate = expirationDate
                                     )
                                 )
                             }
