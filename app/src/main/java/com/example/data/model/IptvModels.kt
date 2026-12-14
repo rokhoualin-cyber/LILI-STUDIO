@@ -38,19 +38,30 @@ data class SubscriptionDraft(
     val epgUrl: String = "",
     val expirationDate: String = ""
 ) {
-    fun resolvedType(): SubscriptionType = when (
-        type.trim().uppercase().replace('-', '_').replace(' ', '_')
-    ) {
-        "XTREAM", "XTREAM_CODES", "XTREAMCODE", "XTREAMCODES", "XC", "XC_API" ->
-            SubscriptionType.XTREAM
-        "M3U8", "HLS", "HTTP_LIVE_STREAMING" -> SubscriptionType.M3U8
-        "STALKER", "MAG", "MAC", "MINISTRA", "STALKER_PORTAL", "MAG_PORTAL", "MAC_PORTAL" ->
-            SubscriptionType.STALKER
-        "M3U", "M3U_URL", "M3U_PLAYLIST", "PLAYLIST", "URL" ->
-            SubscriptionType.M3U
-        // Keep legacy callers compatible when they supplied an empty/unspecified type.
-        "OTT", "STB", "OTT_STB", "OTHER", "AUTRE", "UNKNOWN" -> SubscriptionType.OTHER
-        else -> SubscriptionType.OTHER
+    fun resolvedType(): SubscriptionType {
+        val normalized = type.trim().uppercase().replace('-', '_').replace(' ', '_')
+        return when (normalized) {
+            "XTREAM", "XTREAM_CODES", "XTREAMCODE", "XTREAMCODES", "XC", "XC_API" ->
+                SubscriptionType.XTREAM
+            "M3U8", "HLS", "HTTP_LIVE_STREAMING" -> SubscriptionType.M3U8
+            "STALKER", "MAG", "MAC", "MINISTRA", "STALKER_PORTAL", "MAG_PORTAL", "MAC_PORTAL" ->
+                SubscriptionType.STALKER
+            "M3U", "M3U_URL", "M3U_PLAYLIST", "PLAYLIST", "URL" ->
+                SubscriptionType.M3U
+            "OTT", "STB", "OTT_STB", "OTHER", "AUTRE", "UNKNOWN" -> SubscriptionType.OTHER
+            else -> {
+                val url = serverUrl.lowercase()
+                when {
+                    url.contains(".m3u8") -> SubscriptionType.M3U8
+                    url.contains(".m3u") || url.contains("get.php") || url.contains("playlist") ->
+                        SubscriptionType.M3U
+                    macAddress.isNotBlank() || url.contains("stalker_portal") || url.contains("/c/") ->
+                        SubscriptionType.STALKER
+                    username.isNotBlank() && password.isNotBlank() -> SubscriptionType.XTREAM
+                    else -> SubscriptionType.OTHER
+                }
+            }
+        }
     }
 }
 
