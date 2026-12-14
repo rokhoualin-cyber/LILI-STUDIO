@@ -222,12 +222,14 @@ fun AddSubscriptionDialog(
                     LiliTextField(
                         value = username,
                         onValueChange = { username = it },
-                        label = "Identifiant (si fourni)"
+                        label = "Identifiant (si fourni)",
+                        placeholder = "Identifiant fourni par le fournisseur"
                     )
                     LiliTextField(
                         value = password,
                         onValueChange = { password = it },
                         label = "Mot de passe (si fourni)",
+                        placeholder = "Mot de passe fourni par le fournisseur",
                         isPassword = true
                     )
                 }
