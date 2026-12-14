@@ -126,6 +126,25 @@ class IptvSubscriptionRepairTest {
     }
 
     @Test
+    fun `m3u classifies signed mp4 and mkv urls as vod`() {
+        val playlist = """
+            #EXTM3U
+            #EXTINF:-1,Film avec jeton
+            https://cdn.example/film.mp4?token=secret&expires=123
+            #EXTINF:-1,Autre film
+            https://cdn.example/other.mkv#signed
+        """.trimIndent()
+        val result = M3uParser.parse(
+            content = playlist,
+            subscriptionId = 78L,
+            directStreamUrl = "https://panel.example/playlist.m3u"
+        )
+        assertEquals(0, result.channels.size)
+        assertEquals(2, result.vodItems.size)
+        assertTrue(result.vodItems.all { it.mediaType == VodType.MOVIE })
+    }
+
+    @Test
     fun `m3u8 direct media playlist parses cleanly while empty or html error does not produce fake channels`() {
         val m3u8Master = """
             #EXTM3U
