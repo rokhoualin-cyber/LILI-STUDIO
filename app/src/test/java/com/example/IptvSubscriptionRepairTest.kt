@@ -492,4 +492,57 @@ class IptvSubscriptionRepairTest {
             stop()
         }
     }
+\n
+
+    @Test
+    fun `xtream accepts live only package when vod and series actions are unsupported`() = runBlocking {
+        val (socket, stop) = startMockHttpServer { _, path, _ ->
+            when {
+                path.contains("player_api.php") && !path.contains("action=") ->
+                    MockHttpResponse(body = """{"user_info":{"auth":1,"status":"Active","exp_date":"0"}}""")
+                path.contains("action=get_live_streams") ->
+                    MockHttpResponse(body = """[{"stream_id":7,"name":"Live channel"}]""")
+                path.contains("action=get_vod_streams") || path.contains("action=get_series") ->
+                    MockHttpResponse(statusCode = 404, statusText = "Not Found", body = "Unsupported action")
+                else -> MockHttpResponse(body = "[]")
+            }
+        }
+        try {
+            val client = XtreamClient(OkHttpClient.Builder().readTimeout(5, TimeUnit.SECONDS).build())
+            val result = client.syncAll(71L, "http://127.0.0.1:${socket.localPort}", "user", "pass")
+            assertEquals(1, result.channels.size)
+            assertEquals(0, result.vodItems.size)
+            assertEquals(71L, result.channels.first().subscriptionId)
+        } finally {
+            stop()
+        }
+    }
+
+    @Test
+    fun `xtream still rejects authorization errors on optional content endpoints`() = runBlocking {
+        val (socket, stop) = startMockHttpServer { _, path, _ ->
+            when {
+                path.contains("player_api.php") && !path.contains("action=") ->
+                    MockHttpResponse(body = """{"user_info":{"auth":1,"status":"Active","exp_date":"0"}}""")
+                path.contains("action=get_live_streams") ->
+                    MockHttpResponse(body = """[{"stream_id":7,"name":"Live channel"}]""")
+                path.contains("action=get_vod_streams") ->
+                    MockHttpResponse(statusCode = 403, statusText = "Forbidden", body = "Denied")
+                else -> MockHttpResponse(body = "[]")
+            }
+        }
+        try {
+            val client = XtreamClient(OkHttpClient.Builder().readTimeout(5, TimeUnit.SECONDS).build())
+            var thrown = false
+            try {
+                client.syncAll(72L, "http://127.0.0.1:${socket.localPort}", "user", "pass")
+            } catch (e: IllegalStateException) {
+                thrown = true
+                assertTrue(e.message.orEmpty().contains("403"))
+            }
+            assertTrue("HTTP 403 must not be treated as an unsupported optional action", thrown)
+        } finally {
+            stop()
+        }
+    }
 \n}\n
