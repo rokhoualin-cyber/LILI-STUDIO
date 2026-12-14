@@ -189,9 +189,24 @@ class LocalQrOnboardingServer(
     private fun findLocalIpv4Address(): String? {
         return runCatching {
             val interfaces = NetworkInterface.getNetworkInterfaces() ?: return@runCatching null
-            for (iface in interfaces) {
-                if (!iface.isUp || iface.isLoopback) continue
-                for (addr in iface.inetAddresses) {
+            val candidates = java.util.Collections.list(interfaces)
+                .filter { iface ->
+                    iface.isUp && !iface.isLoopback &&
+                        !iface.name.contains("tun", ignoreCase = true) &&
+                        !iface.name.contains("ppp", ignoreCase = true) &&
+                        !iface.name.contains("vpn", ignoreCase = true)
+                }
+                .sortedBy { iface ->
+                    when {
+                        iface.name.startsWith("wlan", ignoreCase = true) -> 0
+                        iface.name.startsWith("wifi", ignoreCase = true) -> 0
+                        iface.name.startsWith("eth", ignoreCase = true) -> 1
+                        iface.name.startsWith("en", ignoreCase = true) -> 1
+                        else -> 2
+                    }
+                }
+            for (iface in candidates) {
+                for (addr in java.util.Collections.list(iface.inetAddresses)) {
                     if (addr is Inet4Address && !addr.isLoopbackAddress && addr.isSiteLocalAddress) {
                         return@runCatching addr.hostAddress
                     }
