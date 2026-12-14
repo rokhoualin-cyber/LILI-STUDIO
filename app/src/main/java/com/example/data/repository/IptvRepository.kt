@@ -83,6 +83,7 @@ class IptvRepository(
                 password = draft.password.trim(),
                 macAddress = draft.macAddress.trim(),
                 epgUrl = draft.epgUrl.trim(),
+                expirationDate = draft.expirationDate.trim().ifBlank { "Non renseignée" },
                 isActive = false,
                 status = "Synchronisation..."
             )
@@ -138,6 +139,7 @@ class IptvRepository(
             password = draft.password.trim(),
             macAddress = draft.macAddress.trim(),
             epgUrl = draft.epgUrl.trim(),
+            expirationDate = draft.expirationDate.trim().ifBlank { existing.expirationDate },
             isDemo = false,
             isActive = true,
             status = "Synchronisation..."
