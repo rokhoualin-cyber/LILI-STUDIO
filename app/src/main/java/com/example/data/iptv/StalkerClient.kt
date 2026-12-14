@@ -244,9 +244,11 @@ class StalkerClient(private val httpClient: OkHttpClient) {
         var reportedPageSize: Int? = null
         var firstPageItemCount: Int? = null
         var page = 1
-        val maxPages = 100
 
-        while (page <= maxPages) {
+        // No fixed page ceiling: import the provider's complete catalogue.
+        // Stop only when the portal ends the list, reports the total reached,
+        // or repeats a page (added == 0) instead of returning new entries.
+        while (true) {
             val response = callStalkerStrict(
                 "$baseUrl&p=$page&JsHttpRequest=1-xml",
                 mac,
@@ -287,9 +289,6 @@ class StalkerClient(private val httpClient: OkHttpClient) {
             page++
         }
 
-        if (page > maxPages) {
-            error("Le catalogue $contextLabel dépasse la limite de sécurité de $maxPages pages.")
-        }
         return collected
     }
 
@@ -404,11 +403,9 @@ class StalkerClient(private val httpClient: OkHttpClient) {
         var expectedTotal: Int? = null
         var pageSize: Int? = null
         var firstPageItemCount: Int? = null
-        // Keep VOD pagination bounded like live-channel pagination. A malformed
-        // portal total must not keep the sync spinner running through hundreds of requests.
-        val maxPages = 100
-
-        while (page <= maxPages) {
+        // No arbitrary page limit: continue until the portal finishes or
+        // stops returning new VOD entries. Duplicate-page detection prevents loops.
+        while (true) {
             val url = "$endpoint?type=vod&action=get_ordered_list&p=$page&JsHttpRequest=1-xml"
             val obj = callStalkerStrict(
                 url, mac, token,
@@ -450,10 +447,6 @@ class StalkerClient(private val httpClient: OkHttpClient) {
             }
             if (added == 0) break
             page++
-        }
-
-        if (page > maxPages) {
-            error("Le catalogue VOD Stalker dépasse la limite de sécurité de $maxPages pages.")
         }
 
         return allItems.values.mapIndexed { idx, item ->
