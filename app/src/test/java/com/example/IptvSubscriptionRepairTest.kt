@@ -959,4 +959,28 @@ class IptvSubscriptionRepairTest {
         }
     }
 
+
+    @Test
+    fun `m3u parser handles large vod playlists without quadratic featured scans or fixed caps`() {
+        val itemCount = 12_000
+        val playlist = buildString {
+            appendLine("#EXTM3U")
+            repeat(itemCount) { index ->
+                appendLine("#EXTINF:-1 group-title=\"Films\",Film $index")
+                appendLine("https://cdn.example/movie/$index.mp4?token=$index")
+            }
+        }
+
+        val result = M3uParser.parse(
+            content = playlist,
+            subscriptionId = 120L,
+            directStreamUrl = "https://panel.example/playlist.m3u"
+        )
+
+        assertEquals(itemCount, result.vodItems.size)
+        assertTrue(result.channels.isEmpty())
+        assertEquals(6, result.vodItems.count { it.isFeatured })
+        assertTrue(result.vodItems.all { it.mediaType == VodType.MOVIE })
+    }
+
 }
