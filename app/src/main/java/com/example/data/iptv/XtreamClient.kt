@@ -503,7 +503,7 @@ class XtreamClient(private val httpClient: OkHttpClient) {
             try {
                 val request = Request.Builder()
                     .url(url)
-                    .header("User-Agent", "LILI8K-Player/1.0 (Android)")
+                    .header("User-Agent", "LILI-STUDIO-Player/1.0 (Android)")
                     .build()
                 httpClient.newCall(request).execute().use { response ->
                     val code = response.code
