@@ -372,7 +372,13 @@ class XtreamClient(private val httpClient: OkHttpClient) {
         seriesExternalId: String
     ): List<EpisodeEntity> = withContext(Dispatchers.IO) {
         val baseUrl = normalizeBaseUrl(serverUrl)
-        val url = buildApiUrl(baseUrl, username, password, "get_series_info") + "&series_id=$seriesExternalId"
+        val url = buildApiUrl(baseUrl, username, password, "get_series_info")
+            .toHttpUrlOrNull()
+            ?.newBuilder()
+            ?.addQueryParameter("series_id", seriesExternalId)
+            ?.build()
+            ?.toString()
+            ?: error("URL de chargement des épisodes Xtream invalide.")
         val response = executeGetStrict(url, contextLabel = "de chargement des épisodes Xtream")
         val resolvedBase = deriveBaseUrlFromFinalUrl(response.finalUrl, fallback = baseUrl)
         val obj = runCatching { json.parseToJsonElement(response.body).jsonObject }
