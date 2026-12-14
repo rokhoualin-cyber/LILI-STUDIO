@@ -98,10 +98,10 @@ class XtreamClient(private val httpClient: OkHttpClient) {
 
             val normalizedStatus = rawStatus?.trim().orEmpty()
             val lowerStatus = normalizedStatus.lowercase(Locale.ROOT)
-            val isExplicitAuthReject = authFlag == "0" && (
-                lowerStatus in INVALID_STATUS_VALUES ||
-                    (lowerStatus.isEmpty() && parsedExpEpochSec == null)
-                )
+            // An explicit auth=0 response is a server-side rejection, even when
+            // the provider also sends a future expiry date or a misleading status label.
+            val isExplicitAuthReject = authFlag?.trim() == "0" ||
+                lowerStatus in INVALID_STATUS_VALUES
             if (isExplicitAuthReject) {
                 return XtreamAccountDecision(
                     accepted = false,
