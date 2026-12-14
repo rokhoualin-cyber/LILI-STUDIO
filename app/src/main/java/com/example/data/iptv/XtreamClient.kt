@@ -262,7 +262,7 @@ class XtreamClient(private val httpClient: OkHttpClient) {
                 name = name,
                 category = catName,
                 section = section,
-                streamUrl = directSource ?: "$baseUrl/live/$username/$password/$streamId.$liveExt",
+                streamUrl = directSource ?: buildStreamUrl(baseUrl, "live", username, password, "$streamId.$liveExt"),
                 logoUrl = logo,
                 epgChannelId = epgId,
                 catchupDays = tvArchiveDays,
@@ -300,7 +300,7 @@ class XtreamClient(private val httpClient: OkHttpClient) {
                 category = catName,
                 posterUrl = poster,
                 backdropUrl = poster,
-                streamUrl = directSource ?: "$baseUrl/movie/$username/$password/$streamId.$ext",
+                streamUrl = directSource ?: buildStreamUrl(baseUrl, "movie", username, password, "$streamId.$ext"),
                 rating = rating,
                 genre = catName,
                 isFeatured = idx < 5,
@@ -417,7 +417,7 @@ class XtreamClient(private val httpClient: OkHttpClient) {
                         title = title,
                         duration = duration,
                         synopsis = plot,
-                        streamUrl = directSource ?: "$resolvedBase/series/$username/$password/$epId.$ext",
+                        streamUrl = directSource ?: buildStreamUrl(resolvedBase, "series", username, password, "$epId.$ext"),
                         stillUrl = still
                     )
                 )
@@ -444,6 +444,27 @@ class XtreamClient(private val httpClient: OkHttpClient) {
             val name = obj.str("category_name") ?: return@mapNotNull null
             id to name
         }.toMap()
+    }
+
+    /**
+     * Credentials are path segments in Xtream playback URLs. Encode each segment
+     * independently so reserved characters (/, ?, #, spaces, etc.) cannot corrupt
+     * the generated URL or redirect the player to a different path.
+     */
+    private fun buildStreamUrl(
+        baseUrl: String,
+        mediaType: String,
+        username: String,
+        password: String,
+        streamFile: String
+    ): String {
+        val builder = baseUrl.toHttpUrlOrNull()?.newBuilder()
+            ?: error("URL serveur Xtream invalide : $baseUrl")
+        builder.addPathSegment(mediaType)
+            .addPathSegment(username)
+            .addPathSegment(password)
+            .addPathSegment(streamFile)
+        return builder.build().toString()
     }
 
     private fun buildApiUrl(
