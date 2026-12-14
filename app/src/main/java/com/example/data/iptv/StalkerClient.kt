@@ -344,17 +344,53 @@ class StalkerClient(private val httpClient: OkHttpClient) {
         mac: String,
         token: String
     ): List<VodItemEntity> {
-        val url = "$endpoint?type=vod&action=get_ordered_list&p=1&JsHttpRequest=1-xml"
-        val obj = callStalkerStrict(url, mac, token, contextLabel = "de chargement VOD Stalker")
-        val data = when (val jsElem = obj["js"]) {
-            is JsonObject -> jsElem["data"] as? JsonArray
-            is JsonArray -> jsElem
-            else -> null
-        } ?: error("Réponse Stalker invalide lors du chargement VOD : liste de contenus absente.")
+        // Ministra/Stalker portals paginate get_ordered_list. A single p=1 request
+        // silently hides the rest of a subscriber's VOD catalogue.
+        val allItems = linkedMapOf<String, JsonObject>()
+        var page = 1
+        var expectedTotal: Int? = null
+        var pageSize: Int? = null
+        val maxPages = 100
 
-        return data.mapIndexedNotNull { idx, elem ->
-            val item = elem as? JsonObject ?: return@mapIndexedNotNull null
-            val id = item.str("id") ?: return@mapIndexedNotNull null
+        while (page <= maxPages) {
+            val url = "$endpoint?type=vod&action=get_ordered_list&p=$page&JsHttpRequest=1-xml"
+            val obj = callStalkerStrict(
+                url, mac, token,
+                contextLabel = "de chargement VOD Stalker (page $page)"
+            )
+            val jsElem = obj["js"]
+            val jsObject = jsElem as? JsonObject
+            val data = when (jsElem) {
+                is JsonObject -> jsElem["data"] as? JsonArray
+                is JsonArray -> jsElem
+                else -> null
+            } ?: error("Réponse Stalker invalide lors du chargement VOD : liste de contenus absente (page $page).")
+
+            val reportedTotal = jsObject?.str("total_items")?.toIntOrNull()
+            val reportedPageSize = jsObject?.str("max_page_items")?.toIntOrNull()
+            if (reportedTotal != null && reportedTotal >= 0) expectedTotal = reportedTotal
+            if (reportedPageSize != null && reportedPageSize > 0) pageSize = reportedPageSize
+
+            var added = 0
+            data.forEach { elem ->
+                val item = elem as? JsonObject ?: return@forEach
+                val id = item.str("id")?.takeIf { it.isNotBlank() } ?: return@forEach
+                if (allItems.putIfAbsent(id, item) == null) added++
+            }
+
+            if (data.isEmpty()) break
+            if (expectedTotal != null && allItems.size >= expectedTotal!!) break
+            val effectivePageSize = pageSize ?: data.size
+            if (data.size < effectivePageSize || added == 0) break
+            page++
+        }
+
+        if (page > maxPages) {
+            error("Le catalogue VOD Stalker dépasse la limite de sécurité de $maxPages pages.")
+        }
+
+        return allItems.values.mapIndexed { idx, item ->
+            val id = item.str("id").orEmpty()
             val title = item.str("name").orEmpty().ifBlank { "Film $id" }
             val cmd = item.str("cmd").orEmpty()
             val poster = item.str("screenshot_uri").orEmpty()
