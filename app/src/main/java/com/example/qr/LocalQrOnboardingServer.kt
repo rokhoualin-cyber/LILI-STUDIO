@@ -91,25 +91,37 @@ class LocalQrOnboardingServer(
             val writer = OutputStreamWriter(s.getOutputStream(), Charsets.UTF_8)
             when {
                 method == "GET" && path.startsWith("/lili8k") -> {
-                    writeHttpResponse(writer, 200, "text/html; charset=utf-8", buildMobilePortalHtml())
+                    if (queryParam(path, "t") != sessionToken) {
+                        writeHttpResponse(writer, 403, "text/plain; charset=utf-8", "Session QR invalide")
+                    } else {
+                        writeHttpResponse(writer, 200, "text/html; charset=utf-8", buildMobilePortalHtml())
+                    }
                 }
                 method == "POST" && path.startsWith("/api/subscribe") -> {
-                    val draft = parseFormOrJson(body)
-                    if (draft != null && draft.serverUrl.isNotBlank()) {
-                        onSubscriptionReceived(draft)
+                    if (queryParam(path, "t") != sessionToken) {
                         writeHttpResponse(
-                            writer,
-                            200,
-                            "application/json; charset=utf-8",
-                            """{"ok":true,"message":"Abonnement transmis à LILI8K"}"""
+                            writer, 403, "application/json; charset=utf-8",
+                            """{"ok":false,"message":"Session QR invalide ou expirée"}"""
                         )
                     } else {
-                        writeHttpResponse(
-                            writer,
-                            400,
-                            "application/json; charset=utf-8",
-                            """{"ok":false,"message":"URL serveur requise"}"""
-                        )
+                        val draft = parseFormOrJson(body)
+                        if (draft != null && draft.serverUrl.isNotBlank()) {
+                            val accepted = runCatching { onSubscriptionReceived(draft) }.isSuccess
+                            writeHttpResponse(
+                                writer,
+                                if (accepted) 200 else 500,
+                                "application/json; charset=utf-8",
+                                if (accepted) """{"ok":true,"message":"Abonnement transmis à LILI8K"}"""
+                                else """{"ok":false,"message":"Échec de l'enregistrement dans LILI8K"}"""
+                            )
+                        } else {
+                            writeHttpResponse(
+                                writer,
+                                400,
+                                "application/json; charset=utf-8",
+                                """{"ok":false,"message":"URL serveur requise"}"""
+                            )
+                        }
                     }
                 }
                 else -> {
@@ -117,6 +129,17 @@ class LocalQrOnboardingServer(
                 }
             }
             writer.flush()
+        }
+    }
+
+    private fun queryParam(requestTarget: String, key: String): String? {
+        val query = requestTarget.substringAfter('?', "")
+        return query.split("&").firstNotNullOfOrNull { pair ->
+            val index = pair.indexOf('=')
+            if (index <= 0) null else {
+                val name = URLDecoder.decode(pair.substring(0, index), "UTF-8")
+                if (name == key) URLDecoder.decode(pair.substring(index + 1), "UTF-8") else null
+            }
         }
     }
 
@@ -243,7 +266,7 @@ class LocalQrOnboardingServer(
                 password: document.getElementById('password').value,
                 macAddress: document.getElementById('macAddress').value
               };
-              const res = await fetch('/api/subscribe', {
+              const res = await fetch('/api/subscribe?t=$sessionToken', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)
