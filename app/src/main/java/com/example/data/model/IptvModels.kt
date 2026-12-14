@@ -36,10 +36,17 @@ data class SubscriptionDraft(
     val macAddress: String = "",
     val epgUrl: String = ""
 ) {
-    fun resolvedType(): SubscriptionType = when (type.uppercase()) {
-        "XTREAM", "XTREAM_CODES" -> SubscriptionType.XTREAM
-        "M3U8" -> SubscriptionType.M3U8
-        "STALKER", "MAG" -> SubscriptionType.STALKER
+    fun resolvedType(): SubscriptionType = when (
+        type.trim().uppercase().replace('-', '_').replace(' ', '_')
+    ) {
+        "XTREAM", "XTREAM_CODES", "XTREAMCODE", "XTREAMCODES", "XC", "XC_API" ->
+            SubscriptionType.XTREAM
+        "M3U8", "HLS", "HTTP_LIVE_STREAMING" -> SubscriptionType.M3U8
+        "STALKER", "MAG", "MINISTRA", "STALKER_PORTAL", "MAG_PORTAL" ->
+            SubscriptionType.STALKER
+        "M3U", "M3U_URL", "M3U_PLAYLIST", "PLAYLIST", "URL" ->
+            SubscriptionType.M3U
+        // Keep legacy callers compatible when they supplied an empty/unspecified type.
         else -> SubscriptionType.M3U
     }
 }
