@@ -99,15 +99,6 @@ class Lili8kViewModel(application: Application) : AndroidViewModel(application) 
     val seriesList: StateFlow<List<VodItemEntity>> = repository.observeVodByType(VodType.SERIES)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    // Keep one shared combined catalogue snapshot. Previously the UI repeatedly
-    // allocated movies + seriesList during recomposition across many destinations.
-    val allVod: StateFlow<List<VodItemEntity>> = combine(movies, seriesList) { movieItems, seriesItems ->
-        ArrayList<VodItemEntity>(movieItems.size + seriesItems.size).apply {
-            addAll(movieItems)
-            addAll(seriesItems)
-        }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
     // Build only the six home showcase entries instead of allocating a second
     // combined movie+series list and filtering the entire catalogue on every update.
     val featuredShowcase: StateFlow<List<VodItemEntity>> = combine(movies, seriesList) { m, s ->
