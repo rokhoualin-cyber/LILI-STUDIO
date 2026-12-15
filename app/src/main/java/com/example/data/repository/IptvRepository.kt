@@ -30,13 +30,14 @@ class IptvRepository(
 
     companion object {
         fun defaultHttpClient(): OkHttpClient = OkHttpClient.Builder()
-            .connectTimeout(30, TimeUnit.SECONDS)
-            // IPTV providers can pause between chunks while building very large
-            // catalogues. A short idle-read timeout rejects otherwise valid servers.
-            .readTimeout(2, TimeUnit.MINUTES)
-            // Keep a finite safety bound, but allow large/slow playlists and portals
-            // substantially longer than a normal API request.
-            .callTimeout(30, TimeUnit.MINUTES)
+            .connectTimeout(15, TimeUnit.SECONDS)
+            // Bound idle waits so a stalled provider does not leave Android TV
+            // showing an endless spinner. Large responses may still stream for minutes
+            // as long as data continues to arrive.
+            .readTimeout(25, TimeUnit.SECONDS)
+            // Keep room for genuinely large catalogues while preventing a single
+            // stalled sync from occupying the app for half an hour.
+            .callTimeout(10, TimeUnit.MINUTES)
             .writeTimeout(30, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .followRedirects(true)
