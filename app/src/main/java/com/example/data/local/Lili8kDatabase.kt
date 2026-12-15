@@ -59,6 +59,7 @@ abstract class Lili8kDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_channels_subscriptionId_channelNumber_name ON channels(subscriptionId, channelNumber, name)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_channels_subscriptionId_section_channelNumber_name ON channels(subscriptionId, section, channelNumber, name)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_channels_subscriptionId_category_channelNumber_name ON channels(subscriptionId, category, channelNumber, name)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_vod_items_subscriptionId_isFeatured_id ON vod_items(subscriptionId, isFeatured, id)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_vod_items_subscriptionId_mediaType_isFeatured_id ON vod_items(subscriptionId, mediaType, isFeatured, id)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_episodes_subscriptionId_seriesExternalId_seasonNumber_episodeNumber ON episodes(subscriptionId, seriesExternalId, seasonNumber, episodeNumber)")
