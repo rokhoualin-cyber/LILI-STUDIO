@@ -557,14 +557,14 @@ class StalkerClient(private val httpClient: OkHttpClient) {
         url: String,
         mac: String,
         token: String?,
-        contextLabel: String,
-        maxAttempts: Int = 3
+        contextLabel: String
     ): JsonObject {
         var lastIo: IOException? = null
         var lastHttpCode: Int? = null
         var retryAfterMillis: Long? = null
 
-        for (attempt in 1..maxAttempts) {
+        var attempt = 1
+        while (true) {
             try {
                 val builder = Request.Builder()
                     .url(url)
@@ -592,7 +592,7 @@ class StalkerClient(private val httpClient: OkHttpClient) {
                     }
                     lastHttpCode = code
                     retryAfterMillis = responseRetryDelayMillis(resp.header("Retry-After"))
-                    if (code in RETRYABLE_HTTP_CODES && attempt < maxAttempts) {
+                    if (code in RETRYABLE_HTTP_CODES) {
                         // Retry transient server error
                     } else {
                         val detail = when (code) {
@@ -606,9 +606,8 @@ class StalkerClient(private val httpClient: OkHttpClient) {
             } catch (io: IOException) {
                 lastIo = io
             }
-            if (attempt < maxAttempts) {
-                delay(retryAfterMillis ?: (350L * attempt))
-            }
+            delay(retryAfterMillis ?: (1000L * attempt).coerceAtMost(30_000L))
+            attempt++
         }
 
         if (lastHttpCode != null) {
