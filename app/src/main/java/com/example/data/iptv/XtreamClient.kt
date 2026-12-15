@@ -445,7 +445,7 @@ class XtreamClient(private val httpClient: OkHttpClient) {
     } catch (error: IllegalStateException) {
         val message = error.message.orEmpty()
         if (message.contains("HTTP 404", ignoreCase = true) ||
-            Regex("""\\bHTTP 5\\d{2}\\b""").containsMatchIn(message)
+            Regex("""\bHTTP 5\d{2}\b""").containsMatchIn(message)
         ) {
             // Category metadata is optional. A provider may fail these endpoints
             // while its actual live/VOD catalogue endpoints remain available.
