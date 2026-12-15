@@ -88,13 +88,13 @@ class M3uClient(private val httpClient: OkHttpClient) {
     private suspend fun fetchPlaylistStrict(
         url: String,
         subscriptionId: Long,
-        subscriptionName: String,
-        maxAttempts: Int = 3
+        subscriptionName: String
     ): PlaylistFetchResult {
         var lastIo: IOException? = null
         var lastHttpCode: Int? = null
         var retryAfterMillis: Long? = null
-        for (attempt in 1..maxAttempts) {
+        var attempt = 1
+        while (true) {
             try {
                 val req = Request.Builder()
                     .url(url)
@@ -148,7 +148,7 @@ class M3uClient(private val httpClient: OkHttpClient) {
                     }
                     lastHttpCode = code
                     retryAfterMillis = responseRetryDelayMillis(resp.header("Retry-After"))
-                    if (code in RETRYABLE_HTTP_CODES && attempt < maxAttempts) {
+                    if (code in RETRYABLE_HTTP_CODES) {
                         // Retry transient server response.
                     } else {
                         val message = when (code) {
@@ -163,7 +163,8 @@ class M3uClient(private val httpClient: OkHttpClient) {
                 if (io is InterruptedIOException && io !is SocketTimeoutException) throw io
                 lastIo = io
             }
-            if (attempt < maxAttempts) delay(retryAfterMillis ?: (400L * attempt))
+            delay(retryAfterMillis ?: (1000L * attempt).coerceAtMost(30_000L))
+            attempt++
         }
         if (lastHttpCode != null) {
             error("Erreur HTTP $lastHttpCode lors du chargement de la playlist M3U/M3U8.")
