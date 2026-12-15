@@ -87,11 +87,20 @@ class Lili8kViewModel(application: Application) : AndroidViewModel(application) 
     val liveChannels: StateFlow<List<ChannelEntity>> = repository.observeChannelsBySection(ChannelSection.LIVE)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val homeLiveChannels: StateFlow<List<ChannelEntity>> = repository.observeChannelPreviewBySection(ChannelSection.LIVE, 24)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val sportChannels: StateFlow<List<ChannelEntity>> = repository.observeChannelsBySection(ChannelSection.SPORT)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val sportChannelCount: StateFlow<Int> = repository.observeChannelCountBySection(ChannelSection.SPORT)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
     val replayChannels: StateFlow<List<ChannelEntity>> = repository.observeChannelsBySection(ChannelSection.REPLAY)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val replayChannelCount: StateFlow<Int> = repository.observeChannelCountBySection(ChannelSection.REPLAY)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
     val movies: StateFlow<List<VodItemEntity>> = repository.observeVodByType(VodType.MOVIE)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -99,9 +108,15 @@ class Lili8kViewModel(application: Application) : AndroidViewModel(application) 
     val seriesList: StateFlow<List<VodItemEntity>> = repository.observeVodByType(VodType.SERIES)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val homeMovies: StateFlow<List<VodItemEntity>> = repository.observeVodPreviewByType(VodType.MOVIE, 20)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val homeSeries: StateFlow<List<VodItemEntity>> = repository.observeVodPreviewByType(VodType.SERIES, 20)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     // Build only the six home showcase entries instead of allocating a second
     // combined movie+series list and filtering the entire catalogue on every update.
-    val featuredShowcase: StateFlow<List<VodItemEntity>> = combine(movies, seriesList) { m, s ->
+    val featuredShowcase: StateFlow<List<VodItemEntity>> = combine(homeMovies, homeSeries) { m, s ->
         val featured = ArrayList<VodItemEntity>(6)
         for (item in m) {
             if (item.isFeatured) featured.add(item)
