@@ -46,16 +46,20 @@ object AppUpdateManager {
         currentVersionCode: Int = BuildConfig.VERSION_CODE,
         currentVersionName: String = BuildConfig.VERSION_NAME
     ): AppUpdateCheckResult = withContext(Dispatchers.IO) {
-        if (feedUrl.isBlank()) return@withContext AppUpdateCheckResult.UpToDate
+        if (feedUrl.isBlank()) {
+            return@withContext AppUpdateCheckResult.Error("Adresse du service de mise à jour non configurée.")
+        }
         runCatching {
             val req = Request.Builder()
                 .url(feedUrl.trim())
                 .header("Accept", "application/vnd.github+json, application/json")
-                .header("User-Agent", "LILI8K/${currentVersionName} (Android)")
+                .header("User-Agent", "LILI-STUDIO/${currentVersionName} (Android)")
                 .build()
             httpClient.newCall(req).execute().use { resp ->
                 if (resp.code == 404) {
-                    return@withContext AppUpdateCheckResult.UpToDate
+                    return@withContext AppUpdateCheckResult.Error(
+                        "Aucune version publiée sur le canal de mise à jour. Réessayez plus tard."
+                    )
                 }
                 if (!resp.isSuccessful) {
                     return@withContext AppUpdateCheckResult.Error("Service de mise à jour indisponible (HTTP ${resp.code}).")
@@ -63,7 +67,9 @@ object AppUpdateManager {
                 val body = resp.body?.string().orEmpty()
                 val obj = json.parseToJsonElement(body).jsonObject
                 val parsed = parseReleaseJson(obj)
-                    ?: return@withContext AppUpdateCheckResult.UpToDate
+                    ?: return@withContext AppUpdateCheckResult.Error(
+                        "Le flux de mise à jour ne contient pas de version valide."
+                    )
 
                 if (isNewerVersion(parsed.versionName, parsed.versionCode, currentVersionName, currentVersionCode)) {
                     AppUpdateCheckResult.UpdateAvailable(parsed)
