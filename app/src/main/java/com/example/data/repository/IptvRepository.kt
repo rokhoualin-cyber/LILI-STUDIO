@@ -316,11 +316,19 @@ class IptvRepository(
     // maximum catalogue size. The surrounding Room transaction keeps replacement
     // atomic: old rows are restored if any batch fails.
     private suspend fun insertChannelsInBatches(items: List<ChannelEntity>) {
-        items.chunked(400).forEach { batch -> db.channelDao().insertAll(batch) }
+        // Iterate by range instead of chunked(): chunked() first allocates a
+        // second list containing every batch, which is unnecessary for huge playlists.
+        for (start in items.indices step 400) {
+            val end = minOf(start + 400, items.size)
+            db.channelDao().insertAll(items.subList(start, end))
+        }
     }
 
     private suspend fun insertVodInBatches(items: List<VodItemEntity>) {
-        items.chunked(400).forEach { batch -> db.vodDao().insertAll(batch) }
+        for (start in items.indices step 400) {
+            val end = minOf(start + 400, items.size)
+            db.vodDao().insertAll(items.subList(start, end))
+        }
     }
 
     suspend fun loadPublicDemoCatalog(): SubscriptionEntity {
