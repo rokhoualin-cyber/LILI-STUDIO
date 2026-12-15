@@ -443,9 +443,15 @@ class XtreamClient(private val httpClient: OkHttpClient) {
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (error: IllegalStateException) {
-        if (error.message.orEmpty().contains("HTTP 404", ignoreCase = true)) {
+        val message = error.message.orEmpty()
+        if (message.contains("HTTP 404", ignoreCase = true) ||
+            Regex("""\\bHTTP 5\\d{2}\\b""").containsMatchIn(message)
+        ) {
+            // Category metadata is optional. A provider may fail these endpoints
+            // while its actual live/VOD catalogue endpoints remain available.
             emptyMap()
         } else {
+            // Authentication failures and other non-optional errors must remain visible.
             throw error
         }
     }
