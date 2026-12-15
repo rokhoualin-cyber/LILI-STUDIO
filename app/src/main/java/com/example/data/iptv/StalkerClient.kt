@@ -173,9 +173,9 @@ class StalkerClient(private val httpClient: OkHttpClient) {
             )
         }
 
-        val seriesQuery = "$endpoint?type=series&action=get_ordered_list&movie_id=${URLEncoder.encode(seriesExternalId, "UTF-8")}&season_id=0&episode_id=0"
+        val seriesBaseQuery = "$endpoint?type=series&action=get_ordered_list&movie_id=${URLEncoder.encode(seriesExternalId, "UTF-8")}"
         val seriesItems = fetchPagedStalkerData(
-            baseUrl = seriesQuery,
+            baseUrl = "$seriesBaseQuery&season_id=0&episode_id=0",
             mac = mac,
             token = token,
             contextLabel = "de chargement des épisodes Stalker"
@@ -198,7 +198,7 @@ class StalkerClient(private val httpClient: OkHttpClient) {
             val season = element as? JsonObject ?: continue
             val seasonId = season.str("id")?.takeIf { it.isNotBlank() } ?: continue
             val seasonNumber = season.str("season_number")?.toIntOrNull() ?: (seasonIndex + 1)
-            val seasonQuery = "$seriesQuery&season_id=${URLEncoder.encode(seasonId, "UTF-8")}"
+            val seasonQuery = "$seriesBaseQuery&season_id=${URLEncoder.encode(seasonId, "UTF-8")}&episode_id=0"
             val episodeItems = fetchPagedStalkerData(
                 baseUrl = seasonQuery,
                 mac = mac,
