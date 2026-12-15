@@ -30,15 +30,12 @@ class IptvRepository(
 
     companion object {
         fun defaultHttpClient(): OkHttpClient = OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            // Bound idle waits so a stalled provider does not leave Android TV
-            // showing an endless spinner. Large responses may still stream for minutes
-            // as long as data continues to arrive.
-            .readTimeout(25, TimeUnit.SECONDS)
-            // Keep room for genuinely large catalogues while preventing a single
-            // stalled sync from occupying the app for half an hour.
-            .callTimeout(10, TimeUnit.MINUTES)
-            .writeTimeout(30, TimeUnit.SECONDS)
+            .connectTimeout(0, TimeUnit.MILLISECONDS)
+            // IPTV playlists can be very large or slow. Do not cut off a valid sync
+            // because of an arbitrary idle or total-call timeout.
+            .readTimeout(0, TimeUnit.MILLISECONDS)
+            .callTimeout(0, TimeUnit.MILLISECONDS)
+            .writeTimeout(0, TimeUnit.MILLISECONDS)
             .retryOnConnectionFailure(true)
             .followRedirects(true)
             .followSslRedirects(true)
