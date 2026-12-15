@@ -174,8 +174,10 @@ class StalkerClient(private val httpClient: OkHttpClient) {
         }
 
         val seriesBaseQuery = "$endpoint?type=series&action=get_ordered_list&movie_id=${URLEncoder.encode(seriesExternalId, "UTF-8")}"
+        // First request returns the season list. Episode requests below add
+        // the selected season_id; do not send season_id twice or force season 0.
         val seriesItems = fetchPagedStalkerData(
-            baseUrl = "$seriesBaseQuery&season_id=0&episode_id=0",
+            baseUrl = seriesBaseQuery,
             mac = mac,
             token = token,
             contextLabel = "de chargement des épisodes Stalker"
