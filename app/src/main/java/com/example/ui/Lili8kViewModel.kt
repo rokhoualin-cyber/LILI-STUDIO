@@ -99,8 +99,36 @@ class Lili8kViewModel(application: Application) : AndroidViewModel(application) 
     val seriesList: StateFlow<List<VodItemEntity>> = repository.observeVodByType(VodType.SERIES)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    // Build only the six home showcase entries instead of allocating a second
+    // combined movie+series list and filtering the entire catalogue on every update.
     val featuredShowcase: StateFlow<List<VodItemEntity>> = combine(movies, seriesList) { m, s ->
-        (m + s).filter { it.isFeatured }.ifEmpty { (m + s).take(6) }
+        val featured = ArrayList<VodItemEntity>(6)
+        for (item in m) {
+            if (item.isFeatured) featured.add(item)
+            if (featured.size == 6) break
+        }
+        if (featured.size < 6) {
+            for (item in s) {
+                if (item.isFeatured) featured.add(item)
+                if (featured.size == 6) break
+            }
+        }
+        if (featured.size == 6) {
+            featured
+        } else {
+            val fallback = ArrayList<VodItemEntity>(6)
+            for (item in m) {
+                fallback.add(item)
+                if (fallback.size == 6) break
+            }
+            if (fallback.size < 6) {
+                for (item in s) {
+                    fallback.add(item)
+                    if (fallback.size == 6) break
+                }
+            }
+            if (featured.isNotEmpty()) featured else fallback
+        }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val favorites: StateFlow<List<FavoriteEntity>> = repository.favorites
