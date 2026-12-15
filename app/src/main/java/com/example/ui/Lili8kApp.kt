@@ -181,6 +181,12 @@ fun Lili8kApp(
         val backStackEntry by navController.currentBackStackEntryAsState()
         val currentDestination = backStackEntry?.destination
         var showPhoneMenuSheet by remember { mutableStateOf(false) }
+        var showIntroLogo by remember { mutableStateOf(true) }
+
+        LaunchedEffect(Unit) {
+            delay(1800L)
+            showIntroLogo = false
+        }
 
         fun navigateToTab(tab: LiliNavTab) {
             val doNavigate = {
@@ -1021,6 +1027,25 @@ fun Lili8kApp(
                     onDismiss = viewModel::dismissUpdateDialog,
                     onInstallNow = { viewModel.downloadAndInstallUpdate(context) }
                 )
+            }
+
+            AnimatedVisibility(
+                visible = showIntroLogo,
+                enter = fadeIn(),
+                exit = fadeOut()
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(0xFF050B18)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Lili8kLogo(
+                        emblemSize = 112.dp,
+                        fontSize = 46.sp,
+                        showTagline = true
+                    )
+                }
             }
         }
     }
