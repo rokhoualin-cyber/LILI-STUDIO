@@ -56,6 +56,9 @@ interface ChannelDao {
     )
     fun observeBySection(section: ChannelSection): Flow<List<ChannelEntity>>
 
+    @Query("SELECT * FROM channels WHERE section = :section AND subscriptionId IN (SELECT id FROM subscriptions WHERE isActive = 1) ORDER BY channelNumber ASC, name ASC LIMIT :limit")
+    fun observePreviewBySection(section: ChannelSection, limit: Int): Flow<List<ChannelEntity>>
+
     @Query("SELECT COUNT(*) FROM channels WHERE section = :section AND subscriptionId IN (SELECT id FROM subscriptions WHERE isActive = 1)")
     fun observeCountBySection(section: ChannelSection): Flow<Int>
 
