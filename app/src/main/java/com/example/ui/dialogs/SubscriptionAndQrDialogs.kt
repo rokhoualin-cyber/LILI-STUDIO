@@ -795,9 +795,25 @@ private fun LiliTextField(
     isPassword: Boolean = false
 ) {
     val palette = LiliTheme.colors
+    val context = LocalContext.current
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
+        trailingIcon = {
+            androidx.compose.material3.TextButton(
+                onClick = {
+                    val clipboard = context.getSystemService(ClipboardManager::class.java)
+                    val pasted = clipboard?.primaryClip
+                        ?.takeIf { it.itemCount > 0 }
+                        ?.getItemAt(0)
+                        ?.coerceToText(context)
+                        ?.toString()
+                    if (!pasted.isNullOrEmpty()) onValueChange(pasted)
+                }
+            ) {
+                Text("Coller", color = palette.primary)
+            }
+        },
         label = { Text(label, color = palette.textSecondary) },
         placeholder = { Text(placeholder, color = palette.textSecondary.copy(alpha = 0.5f)) },
         singleLine = true,
