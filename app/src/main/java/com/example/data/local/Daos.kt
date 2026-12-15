@@ -48,6 +48,9 @@ interface ChannelDao {
     )
     fun observeAll(): Flow<List<ChannelEntity>>
 
+    @Query("SELECT * FROM channels WHERE subscriptionId IN (SELECT id FROM subscriptions WHERE isActive = 1) ORDER BY channelNumber ASC, name ASC LIMIT :limit")
+    fun observeHomePreview(limit: Int): Flow<List<ChannelEntity>>
+
     @Query(
         "SELECT * FROM channels " +
             "WHERE section = :section " +
