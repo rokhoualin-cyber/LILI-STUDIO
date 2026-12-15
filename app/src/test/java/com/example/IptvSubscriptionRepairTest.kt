@@ -983,4 +983,40 @@ class IptvSubscriptionRepairTest {
         assertTrue(result.vodItems.all { it.mediaType == VodType.MOVIE })
     }
 
+
+    @Test
+    fun `stalker stops when a page has only previously seen ids with changed metadata`() = runBlocking {
+        val requestedPages = mutableListOf<Int>()
+        val (socket, stop) = startMockHttpServer { _, path, _ ->
+            when {
+                path.contains("action=handshake") ->
+                    MockHttpResponse(body = """{"js":{"token":"changed-page-token"}}""")
+                path.contains("action=get_profile") ->
+                    MockHttpResponse(body = """{"js":{"blocked":"0"}}""")
+                path.contains("action=get_genres") ->
+                    MockHttpResponse(body = """{"js":[]}""")
+                path.contains("action=get_all_channels") ->
+                    MockHttpResponse(body = """{"js":{"data":[]}}""")
+                path.contains("action=get_ordered_list") -> {
+                    val page = Regex("[?&]p=(\\d+)").find(path)?.groupValues?.get(1)?.toInt() ?: 1
+                    requestedPages += page
+                    when (page) {
+                        1 -> MockHttpResponse(body = """{"js":{"data":[{"id":"same-id","name":"Film original","cmd":"http://stream.test/1"}]}}""")
+                        else -> MockHttpResponse(body = """{"js":{"data":[{"id":"same-id","name":"Film metadata changed","cmd":"http://stream.test/1"}]}}""")
+                    }
+                }
+                else -> MockHttpResponse(body = """{}""")
+            }
+        }
+        try {
+            val client = StalkerClient(OkHttpClient.Builder().readTimeout(5, TimeUnit.SECONDS).build())
+            val result = client.syncPortal(98L, "http://127.0.0.1:${socket.localPort}/c/", "00:1A:79:AA:BB:CC")
+            assertEquals(listOf(1, 2), requestedPages)
+            assertEquals(1, result.vodItems.size)
+            assertEquals("Film original", result.vodItems.single().title)
+        } finally {
+            stop()
+        }
+    }
+
 }
