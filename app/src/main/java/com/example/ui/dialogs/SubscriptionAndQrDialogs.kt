@@ -1,6 +1,7 @@
 package com.example.ui.dialogs
 
 import android.Manifest
+import android.content.ClipboardManager
 import android.content.pm.PackageManager
 import android.graphics.ImageDecoder
 import android.os.Build
@@ -73,6 +74,7 @@ import com.example.data.model.SubscriptionDraft
 import com.example.data.model.SubscriptionType
 import com.example.qr.LocalQrOnboardingServer
 import com.example.qr.QrCodeUtils
+import com.example.qr.QrCodeUtils
 import com.example.ui.components.liliFocusableCard
 import com.example.ui.theme.LiliTheme
 import java.util.concurrent.Executors
@@ -85,6 +87,7 @@ fun AddSubscriptionDialog(
     onSubmit: (SubscriptionDraft) -> Unit
 ) {
     val palette = LiliTheme.colors
+    val context = LocalContext.current
     var selectedType by remember(initialSubscription) {
         mutableStateOf(initialSubscription?.type ?: SubscriptionType.XTREAM)
     }
@@ -132,6 +135,45 @@ fun AddSubscriptionDialog(
                     IconButton(onClick = onDismiss) {
                         Icon(Icons.Rounded.Close, contentDescription = "Fermer", tint = palette.textPrimary)
                     }
+                }
+
+                // Paste a complete subscription payload from the system clipboard.
+                OutlinedButton(
+                    onClick = {
+                        val clipboard = context.getSystemService(ClipboardManager::class.java)
+                        val pasted = clipboard?.primaryClip
+                            ?.takeIf { it.itemCount > 0 }
+                            ?.getItemAt(0)
+                            ?.coerceToText(context)
+                            ?.toString()
+                            .orEmpty()
+                        val draft = QrCodeUtils.parseSubscriptionPayload(pasted)
+                        if (draft == null) {
+                            errorText = if (pasted.isBlank()) {
+                                "Le presse-papiers est vide. Copiez d'abord votre lien ou vos informations IPTV."
+                            } else {
+                                "Format non reconnu. Collez un lien M3U/M3U8, une URL Xtream avec identifiants, un JSON ou un lien lili8k://."
+                            }
+                        } else {
+                            selectedType = runCatching {
+                                SubscriptionType.valueOf(draft.type.uppercase())
+                            }.getOrDefault(SubscriptionType.OTHER)
+                            name = draft.name
+                            serverUrl = draft.serverUrl
+                            username = draft.username
+                            password = draft.password
+                            macAddress = draft.macAddress.ifBlank { "00:1A:79:" }
+                            expirationDate = draft.expirationDate
+                            errorText = null
+                        }
+                    },
+                    border = BorderStroke(1.dp, palette.primary.copy(alpha = 0.65f)),
+                    colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                        contentColor = palette.primary
+                    ),
+                    modifier = Modifier.fillMaxWidth().height(46.dp)
+                ) {
+                    Text("Coller un abonnement depuis le presse-papiers", fontWeight = FontWeight.SemiBold)
                 }
 
                 // Protocol selector
