@@ -56,6 +56,9 @@ interface ChannelDao {
     )
     fun observeBySection(section: ChannelSection): Flow<List<ChannelEntity>>
 
+    @Query("SELECT COUNT(*) FROM channels WHERE section = :section AND subscriptionId IN (SELECT id FROM subscriptions WHERE isActive = 1)")
+    fun observeCountBySection(section: ChannelSection): Flow<Int>
+
     @Query("SELECT * FROM channels WHERE subscriptionId = :subscriptionId ORDER BY channelNumber ASC, name ASC")
     suspend fun getBySubscriptionOnce(subscriptionId: Long): List<ChannelEntity>
 
@@ -85,6 +88,9 @@ interface VodDao {
             "ORDER BY isFeatured DESC, id ASC"
     )
     fun observeByType(type: VodType): Flow<List<VodItemEntity>>
+
+    @Query("SELECT * FROM vod_items WHERE mediaType = :type AND subscriptionId IN (SELECT id FROM subscriptions WHERE isActive = 1) ORDER BY isFeatured DESC, id ASC LIMIT :limit")
+    fun observePreviewByType(type: VodType, limit: Int): Flow<List<VodItemEntity>>
 
     @Query("SELECT * FROM vod_items WHERE subscriptionId = :subscriptionId ORDER BY isFeatured DESC, id ASC")
     suspend fun getBySubscriptionOnce(subscriptionId: Long): List<VodItemEntity>
