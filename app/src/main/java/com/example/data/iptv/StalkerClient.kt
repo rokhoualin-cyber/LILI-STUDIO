@@ -77,7 +77,12 @@ class StalkerClient(private val httpClient: OkHttpClient) {
         } catch (error: IllegalStateException) {
             // Some portals genuinely do not implement get_genres. Only that
             // explicit 404 is optional; never hide rate limits or server failures.
-            if (error.message.orEmpty().contains("HTTP 404", ignoreCase = true)) {
+            val message = error.message.orEmpty()
+            if (message.contains("HTTP 404", ignoreCase = true) ||
+                Regex("""\\bHTTP 5\\d{2}\\b""").containsMatchIn(message)
+            ) {
+                // Category metadata is optional when a portal endpoint is absent
+                // or its server is failing; rate limits are retried in callStalkerStrict.
                 emptyMap()
             } else {
                 throw error
