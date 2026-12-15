@@ -454,8 +454,7 @@ class XtreamClient(private val httpClient: OkHttpClient) {
     ): Map<String, String> {
         val response = executeGetStrict(
             url = buildApiUrl(baseUrl, username, password, action),
-            contextLabel = "catégories $action",
-            maxAttempts = 1
+            contextLabel = "catégories $action"
         )
         val arr = json.parseToJsonElement(response.body).jsonArray
         return arr.mapNotNull { elem ->
@@ -540,6 +539,7 @@ class XtreamClient(private val httpClient: OkHttpClient) {
     ): HttpResponsePayload {
         var lastIo: IOException? = null
         var lastHttpCode: Int? = null
+        var retryAfterMillis: Long? = null
         for (attempt in 1..maxAttempts) {
             try {
                 val request = Request.Builder()
@@ -553,6 +553,7 @@ class XtreamClient(private val httpClient: OkHttpClient) {
                         return HttpResponsePayload(body = bodyStr, finalUrl = response.request.url)
                     }
                     lastHttpCode = code
+                    retryAfterMillis = responseRetryDelayMillis(response.header("Retry-After"))
                     if (code in RETRYABLE_HTTP_CODES && attempt < maxAttempts) {
                         // Fall through to retry delay
                     } else {
@@ -568,7 +569,7 @@ class XtreamClient(private val httpClient: OkHttpClient) {
                 lastIo = io
             }
             if (attempt < maxAttempts) {
-                delay(400L * attempt)
+                delay(retryAfterMillis ?: (400L * attempt))
             }
         }
         if (lastHttpCode != null) {
@@ -579,6 +580,9 @@ class XtreamClient(private val httpClient: OkHttpClient) {
             lastIo
         )
     }
+
+    private fun responseRetryDelayMillis(header: String?): Long? =
+        header?.trim()?.toLongOrNull()?.let { seconds -> (seconds * 1_000L).coerceIn(1_000L, 120_000L) }
 
     private fun deriveBaseUrlFromFinalUrl(finalUrl: HttpUrl, fallback: String): String {
         val raw = finalUrl.newBuilder().query(null).fragment(null).build().toString().trimEnd('/')
