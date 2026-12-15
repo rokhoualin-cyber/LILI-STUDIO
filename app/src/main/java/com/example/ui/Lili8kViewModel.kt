@@ -81,35 +81,31 @@ class Lili8kViewModel(application: Application) : AndroidViewModel(application) 
     val activeSubscription: StateFlow<SubscriptionEntity?> = repository.activeSubscription
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    val allChannels: StateFlow<List<ChannelEntity>> = repository.allChannels
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    // Full catalog flows are intentionally not stateIn-cached: StateFlow retains
+    // the last (potentially very large) list after a screen is closed.
+    val allChannels = repository.allChannels
 
     val homeChannelsPreview: StateFlow<List<ChannelEntity>> = repository.observeHomeChannelPreview(100)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val liveChannels: StateFlow<List<ChannelEntity>> = repository.observeChannelsBySection(ChannelSection.LIVE)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val liveChannels = repository.observeChannelsBySection(ChannelSection.LIVE)
 
     val homeLiveChannels: StateFlow<List<ChannelEntity>> = repository.observeChannelPreviewBySection(ChannelSection.LIVE, 24)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val sportChannels: StateFlow<List<ChannelEntity>> = repository.observeChannelsBySection(ChannelSection.SPORT)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val sportChannels = repository.observeChannelsBySection(ChannelSection.SPORT)
 
     val sportChannelCount: StateFlow<Int> = repository.observeChannelCountBySection(ChannelSection.SPORT)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
-    val replayChannels: StateFlow<List<ChannelEntity>> = repository.observeChannelsBySection(ChannelSection.REPLAY)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val replayChannels = repository.observeChannelsBySection(ChannelSection.REPLAY)
 
     val replayChannelCount: StateFlow<Int> = repository.observeChannelCountBySection(ChannelSection.REPLAY)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
-    val movies: StateFlow<List<VodItemEntity>> = repository.observeVodByType(VodType.MOVIE)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val movies = repository.observeVodByType(VodType.MOVIE)
 
-    val seriesList: StateFlow<List<VodItemEntity>> = repository.observeVodByType(VodType.SERIES)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val seriesList = repository.observeVodByType(VodType.SERIES)
 
     val homeMovies: StateFlow<List<VodItemEntity>> = repository.observeVodPreviewByType(VodType.MOVIE, 20)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
