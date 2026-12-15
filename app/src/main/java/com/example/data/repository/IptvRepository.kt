@@ -214,7 +214,20 @@ class IptvRepository(
     suspend fun syncSubscription(subscriptionId: Long): Result<SubscriptionEntity> = resultOf {
         val sub = db.subscriptionDao().getById(subscriptionId)
             ?: error("Abonnement introuvable.")
-        syncSubscriptionInternal(sub)
+        try {
+            // Keep the existing catalogue in place until the replacement has
+            // been fetched and committed successfully by syncSubscriptionInternal.
+            syncSubscriptionInternal(sub.copy(status = "Synchronisation..."))
+        } catch (cancelled: CancellationException) {
+            // A user/system cancellation is not a provider failure.
+            throw cancelled
+        } catch (t: Throwable) {
+            // A failed manual refresh must never leave a stale "Actif" label or
+            // clear the cached channels/VOD. Mark only the connection state.
+            val failedStatus = if (isConfirmedExpired(t)) "Expiré" else "Connexion à vérifier"
+            db.subscriptionDao().update(sub.copy(status = failedStatus))
+            throw t
+        }
     }
 
     private suspend fun syncSubscriptionInternal(sub: SubscriptionEntity): SubscriptionEntity {
