@@ -9,6 +9,8 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.SocketTimeoutException
 import java.util.Locale
 
 data class M3uSyncResult(
@@ -30,18 +32,15 @@ class M3uClient(private val httpClient: OkHttpClient) {
         subscriptionName: String
     ): M3uSyncResult = withContext(Dispatchers.IO) {
         val normalizedUrl = normalizeUrl(rawUrl)
-        val fetchResult = fetchPlaylistStrict(normalizedUrl)
-        validatePlaylistBody(fetchResult.body, fetchResult.contentType, fetchResult.finalUrl)
-
-        val parsed = M3uParser.parse(
-            content = fetchResult.body,
+        val fetchResult = fetchPlaylistStrict(
+            url = normalizedUrl,
             subscriptionId = subscriptionId,
-            directStreamName = subscriptionName,
-            directStreamUrl = fetchResult.finalUrl
+            subscriptionName = subscriptionName
         )
+        val parsed = fetchResult.parsed
 
         if (parsed.channels.isEmpty() && parsed.vodItems.isEmpty()) {
-            val trimmed = fetchResult.body.removePrefix("\uFEFF").trim()
+            val trimmed = fetchResult.prefix.removePrefix("\uFEFF").trim()
             val hasM3uTags = trimmed.contains("#EXTM3U", ignoreCase = true) ||
                 trimmed.contains("#EXTINF", ignoreCase = true)
             if (hasM3uTags) {
@@ -67,49 +66,88 @@ class M3uClient(private val httpClient: OkHttpClient) {
             )
         }
 
-        val taggedChannels = parsed.channels.map {
-            if (it.subscriptionId == subscriptionId) it else it.copy(subscriptionId = subscriptionId)
-        }
-        val taggedVod = parsed.vodItems.map {
-            if (it.subscriptionId == subscriptionId) it else it.copy(subscriptionId = subscriptionId)
-        }
         M3uSyncResult(
-            channels = taggedChannels,
-            vodItems = taggedVod,
+            channels = parsed.channels,
+            vodItems = parsed.vodItems,
             finalUrl = fetchResult.finalUrl
         )
     }
 
     private data class PlaylistFetchResult(
-        val body: String,
+        val parsed: M3uParseResult,
+        val prefix: String,
         val contentType: String,
         val finalUrl: String
     )
 
-    private suspend fun fetchPlaylistStrict(url: String, maxAttempts: Int = 3): PlaylistFetchResult {
+    /**
+     * Parse directly from OkHttp's response stream. Only a short prefix is buffered
+     * for response validation/HLS detection; the complete playlist is never copied
+     * into a single String. Parsed entities remain in memory until Room persistence.
+     */
+    private suspend fun fetchPlaylistStrict(
+        url: String,
+        subscriptionId: Long,
+        subscriptionName: String,
+        maxAttempts: Int = 3
+    ): PlaylistFetchResult {
         var lastIo: IOException? = null
         var lastHttpCode: Int? = null
         for (attempt in 1..maxAttempts) {
             try {
                 val req = Request.Builder()
                     .url(url)
-                    .header("User-Agent", "LILI8K-Player/1.0 (Android)")
+                    .header("User-Agent", "LILI-STUDIO-Player/1.0 (Android)")
                     .build()
                 httpClient.newCall(req).execute().use { resp ->
                     val code = resp.code
                     if (resp.isSuccessful) {
-                        val bodyStr = resp.body?.string().orEmpty()
                         val contentType = resp.header("Content-Type").orEmpty().lowercase(Locale.ROOT)
                         val finalUrl = resp.request.url.toString()
+                        val path = resp.request.url.encodedPath.lowercase(Locale.ROOT)
+                        val isMpegUrlPlaylist = contentType.contains("mpegurl")
+                        val binaryMedia = !isMpegUrlPlaylist && (
+                            contentType.startsWith("video/") ||
+                                contentType.startsWith("audio/") ||
+                                listOf(".ts", ".mp4", ".mkv", ".avi", ".aac", ".mp3").any { path.endsWith(it) }
+                            )
+                        val reader = if (binaryMedia) null else resp.body?.charStream()?.buffered()
+                        val prefixLines = mutableListOf<String>()
+                        if (reader != null) {
+                            repeat(32) {
+                                val line = reader.readLine() ?: return@repeat
+                                prefixLines += line
+                            }
+                        }
+                        val prefix = prefixLines.joinToString("\n")
+                        validatePlaylistBody(prefix, contentType, finalUrl)
+                        val hls = prefixLines.any {
+                            it.contains("#EXT-X-TARGETDURATION") ||
+                                it.contains("#EXT-X-STREAM-INF") ||
+                                it.contains("#EXT-X-MEDIA-SEQUENCE")
+                        }
+                        val lines: Sequence<String> = if (reader == null) {
+                            emptySequence()
+                        } else {
+                            prefixLines.asSequence() + reader.lineSequence()
+                        }
+                        val parsed = M3uParser.parseLines(
+                            lines = lines,
+                            subscriptionId = subscriptionId,
+                            directStreamName = subscriptionName,
+                            directStreamUrl = finalUrl,
+                            isHlsPlaylist = hls
+                        )
                         return PlaylistFetchResult(
-                            body = bodyStr,
+                            parsed = parsed,
+                            prefix = prefix,
                             contentType = contentType,
                             finalUrl = finalUrl
                         )
                     }
                     lastHttpCode = code
                     if (code in RETRYABLE_HTTP_CODES && attempt < maxAttempts) {
-                        // Retry transient server response
+                        // Retry transient server response.
                     } else {
                         val message = when (code) {
                             401, 403 -> "Accès refusé à la playlist M3U/M3U8 (HTTP $code)."
@@ -120,11 +158,10 @@ class M3uClient(private val httpClient: OkHttpClient) {
                     }
                 }
             } catch (io: IOException) {
+                if (io is InterruptedIOException && io !is SocketTimeoutException) throw io
                 lastIo = io
             }
-            if (attempt < maxAttempts) {
-                delay(400L * attempt)
-            }
+            if (attempt < maxAttempts) delay(400L * attempt)
         }
         if (lastHttpCode != null) {
             error("Erreur HTTP $lastHttpCode lors du chargement de la playlist M3U/M3U8.")

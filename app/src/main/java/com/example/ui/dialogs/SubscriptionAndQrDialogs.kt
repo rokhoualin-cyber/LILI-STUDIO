@@ -76,6 +76,7 @@ import com.example.qr.QrCodeUtils
 import com.example.ui.components.liliFocusableCard
 import com.example.ui.theme.LiliTheme
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 @Composable
 fun AddSubscriptionDialog(
@@ -93,6 +94,9 @@ fun AddSubscriptionDialog(
     var password by remember(initialSubscription) { mutableStateOf(initialSubscription?.password.orEmpty()) }
     var macAddress by remember(initialSubscription) {
         mutableStateOf(initialSubscription?.macAddress?.ifBlank { "00:1A:79:" } ?: "00:1A:79:")
+    }
+    var expirationDate by remember(initialSubscription) {
+        mutableStateOf(initialSubscription?.expirationDate?.takeUnless { it == "Non renseignée" || it == "Sans expiration" || it == "Illimité" }.orEmpty())
     }
     var errorText by remember { mutableStateOf<String?>(null) }
 
@@ -153,6 +157,7 @@ fun AddSubscriptionDialog(
                                     SubscriptionType.M3U -> "M3U"
                                     SubscriptionType.M3U8 -> "M3U8"
                                     SubscriptionType.STALKER -> "Stalker"
+                                    SubscriptionType.OTHER -> "OTT / STB"
                                 },
                                 style = MaterialTheme.typography.labelLarge,
                                 color = if (active) palette.background else palette.textPrimary,
@@ -161,6 +166,14 @@ fun AddSubscriptionDialog(
                             )
                         }
                     }
+                }
+
+                if (selectedType == SubscriptionType.OTHER) {
+                    Text(
+                        text = "OTT / STB n'est pas un protocole unique. L'application détecte automatiquement Xtream, M3U/M3U8 ou Stalker à partir du lien, des identifiants ou de l'adresse MAC. Les formats propriétaires non reconnus doivent être pris en charge séparément.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textSecondary
+                    )
                 }
 
                 LiliTextField(
@@ -178,12 +191,14 @@ fun AddSubscriptionDialog(
                         SubscriptionType.M3U -> "Lien de la playlist M3U"
                         SubscriptionType.M3U8 -> "Lien du flux M3U8"
                         SubscriptionType.STALKER -> "URL du portail Stalker"
+                        SubscriptionType.OTHER -> "URL ou lien OTT / STB / autre"
                     },
                     placeholder = when (selectedType) {
                         SubscriptionType.XTREAM -> "http://serveur.exemple:8080"
                         SubscriptionType.M3U -> "http://serveur.exemple/playlist.m3u"
                         SubscriptionType.M3U8 -> "https://exemple.com/live/stream.m3u8"
                         SubscriptionType.STALKER -> "http://portail.exemple/c/"
+                        SubscriptionType.OTHER -> "http://serveur.exemple ou lien fourni"
                     }
                 )
 
@@ -203,14 +218,37 @@ fun AddSubscriptionDialog(
                     )
                 }
 
-                if (selectedType == SubscriptionType.STALKER) {
+                if (selectedType == SubscriptionType.STALKER || selectedType == SubscriptionType.OTHER) {
                     LiliTextField(
                         value = macAddress,
                         onValueChange = { macAddress = it },
-                        label = "Adresse MAC",
+                        label = "Adresse MAC (optionnelle)",
                         placeholder = "00:1A:79:12:34:56"
                     )
                 }
+
+                if (selectedType == SubscriptionType.OTHER) {
+                    LiliTextField(
+                        value = username,
+                        onValueChange = { username = it },
+                        label = "Identifiant (si fourni)",
+                        placeholder = "Identifiant fourni par le fournisseur"
+                    )
+                    LiliTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        label = "Mot de passe (si fourni)",
+                        placeholder = "Mot de passe fourni par le fournisseur",
+                        isPassword = true
+                    )
+                }
+
+                LiliTextField(
+                    value = expirationDate,
+                    onValueChange = { expirationDate = it },
+                    label = "Date d'expiration (optionnelle)",
+                    placeholder = "AAAA-MM-JJ ou laisser vide"
+                )
 
                 if (errorText != null) {
                     Text(
@@ -236,7 +274,8 @@ fun AddSubscriptionDialog(
                                         serverUrl = serverUrl,
                                         username = username,
                                         password = password,
-                                        macAddress = macAddress
+                                        macAddress = macAddress,
+                                        expirationDate = expirationDate
                                     )
                                 )
                             }
@@ -359,6 +398,18 @@ fun QrOnboardingDialog(
                     }
                 }
 
+                if (portalUrl.isNullOrBlank() || qrBitmap == null) {
+                    Text(
+                        text = if (portalUrl.isNullOrBlank())
+                            "Connectez le téléviseur au Wi-Fi ou à Ethernet, puis rouvrez cet écran pour créer un QR Code accessible au téléphone."
+                        else
+                            "Impossible de générer le QR Code. Fermez puis rouvrez cet écran.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.liveBadge,
+                        textAlign = TextAlign.Center
+                    )
+                }
+
                 if (!portalUrl.isNullOrBlank()) {
                     Surface(
                         color = palette.background,
@@ -455,7 +506,14 @@ fun QrScannerDialog(
     }
     var scanError by remember { mutableStateOf<String?>(null) }
     var manualText by remember { mutableStateOf("") }
-    var handled by remember { mutableStateOf(false) }
+    val handled = remember { AtomicBoolean(false) }
+    var boundCameraProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+
+    DisposableEffect(boundCameraProvider) {
+        onDispose {
+            runCatching { boundCameraProvider?.unbindAll() }
+        }
+    }
 
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -548,6 +606,7 @@ fun QrScannerDialog(
                                 val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
                                 cameraProviderFuture.addListener({
                                     val cameraProvider = cameraProviderFuture.get()
+                                    boundCameraProvider = cameraProvider
                                     val preview = Preview.Builder().build().apply {
                                         surfaceProvider = previewView.surfaceProvider
                                     }
@@ -555,25 +614,35 @@ fun QrScannerDialog(
                                         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                                         .build()
                                     analysis.setAnalyzer(analysisExecutor) { imageProxy ->
-                                        if (!handled) {
-                                            val plane = imageProxy.planes.firstOrNull()
-                                            if (plane != null) {
-                                                val buffer = plane.buffer
-                                                val bytes = ByteArray(buffer.remaining())
-                                                buffer.get(bytes)
-                                                val text = QrCodeUtils.decodeQrFromYuv(
-                                                    bytes,
-                                                    imageProxy.width,
-                                                    imageProxy.height
-                                                )
-                                                val draft = text?.let { QrCodeUtils.parseSubscriptionPayload(it) }
-                                                if (draft != null) {
-                                                    handled = true
-                                                    previewView.post { onSubscriptionScanned(draft) }
+                                        try {
+                                            if (!handled.get()) {
+                                                val plane = imageProxy.planes.firstOrNull()
+                                                if (plane != null) {
+                                                    // CameraX Y planes are often padded. Copy using row/pixel
+                                                    // strides into the tightly packed buffer ZXing expects.
+                                                    val width = imageProxy.width
+                                                    val height = imageProxy.height
+                                                    val source = plane.buffer.duplicate()
+                                                    val bytes = ByteArray(width * height)
+                                                    var target = 0
+                                                    for (row in 0 until height) {
+                                                        val rowStart = row * plane.rowStride
+                                                        for (column in 0 until width) {
+                                                            bytes[target++] = source.get(rowStart + column * plane.pixelStride)
+                                                        }
+                                                    }
+                                                    val text = QrCodeUtils.decodeQrFromYuv(bytes, width, height)
+                                                    val draft = text?.let { QrCodeUtils.parseSubscriptionPayload(it) }
+                                                    if (draft != null && handled.compareAndSet(false, true)) {
+                                                        previewView.post { onSubscriptionScanned(draft) }
+                                                    }
                                                 }
                                             }
+                                        } catch (_: Exception) {
+                                            // Ignore unreadable camera frames and keep scanning.
+                                        } finally {
+                                            imageProxy.close()
                                         }
-                                        imageProxy.close()
                                     }
                                     runCatching {
                                         cameraProvider.unbindAll()
@@ -583,6 +652,10 @@ fun QrScannerDialog(
                                             preview,
                                             analysis
                                         )
+                                    }.onFailure { error ->
+                                        previewView.post {
+                                            scanError = "Impossible d'ouvrir la caméra : ${error.message ?: "erreur inconnue"}"
+                                        }
                                     }
                                 }, ContextCompat.getMainExecutor(ctx))
                                 previewView

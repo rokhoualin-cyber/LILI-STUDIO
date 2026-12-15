@@ -81,26 +81,68 @@ class Lili8kViewModel(application: Application) : AndroidViewModel(application) 
     val activeSubscription: StateFlow<SubscriptionEntity?> = repository.activeSubscription
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    val allChannels: StateFlow<List<ChannelEntity>> = repository.allChannels
+    // Full catalog flows are intentionally not stateIn-cached: StateFlow retains
+    // the last (potentially very large) list after a screen is closed.
+    val allChannels = repository.allChannels
+
+    val homeChannelsPreview: StateFlow<List<ChannelEntity>> = repository.observeHomeChannelPreview(100)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val liveChannels: StateFlow<List<ChannelEntity>> = repository.observeChannelsBySection(ChannelSection.LIVE)
+    val liveChannels = repository.observeChannelsBySection(ChannelSection.LIVE)
+
+    val homeLiveChannels: StateFlow<List<ChannelEntity>> = repository.observeChannelPreviewBySection(ChannelSection.LIVE, 24)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val sportChannels: StateFlow<List<ChannelEntity>> = repository.observeChannelsBySection(ChannelSection.SPORT)
+    val sportChannels = repository.observeChannelsBySection(ChannelSection.SPORT)
+
+    val sportChannelCount: StateFlow<Int> = repository.observeChannelCountBySection(ChannelSection.SPORT)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    val replayChannels = repository.observeChannelsBySection(ChannelSection.REPLAY)
+
+    val replayChannelCount: StateFlow<Int> = repository.observeChannelCountBySection(ChannelSection.REPLAY)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    val movies = repository.observeVodByType(VodType.MOVIE)
+
+    val seriesList = repository.observeVodByType(VodType.SERIES)
+
+    val homeMovies: StateFlow<List<VodItemEntity>> = repository.observeVodPreviewByType(VodType.MOVIE, 20)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val replayChannels: StateFlow<List<ChannelEntity>> = repository.observeChannelsBySection(ChannelSection.REPLAY)
+    val homeSeries: StateFlow<List<VodItemEntity>> = repository.observeVodPreviewByType(VodType.SERIES, 20)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val movies: StateFlow<List<VodItemEntity>> = repository.observeVodByType(VodType.MOVIE)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-    val seriesList: StateFlow<List<VodItemEntity>> = repository.observeVodByType(VodType.SERIES)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-    val featuredShowcase: StateFlow<List<VodItemEntity>> = combine(movies, seriesList) { m, s ->
-        (m + s).filter { it.isFeatured }.ifEmpty { (m + s).take(6) }
+    // Build only the six home showcase entries instead of allocating a second
+    // combined movie+series list and filtering the entire catalogue on every update.
+    val featuredShowcase: StateFlow<List<VodItemEntity>> = combine(homeMovies, homeSeries) { m, s ->
+        val featured = ArrayList<VodItemEntity>(6)
+        for (item in m) {
+            if (item.isFeatured) featured.add(item)
+            if (featured.size == 6) break
+        }
+        if (featured.size < 6) {
+            for (item in s) {
+                if (item.isFeatured) featured.add(item)
+                if (featured.size == 6) break
+            }
+        }
+        if (featured.size == 6) {
+            featured
+        } else {
+            val fallback = ArrayList<VodItemEntity>(6)
+            for (item in m) {
+                fallback.add(item)
+                if (fallback.size == 6) break
+            }
+            if (fallback.size < 6) {
+                for (item in s) {
+                    fallback.add(item)
+                    if (fallback.size == 6) break
+                }
+            }
+            if (featured.isNotEmpty()) featured else fallback
+        }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val favorites: StateFlow<List<FavoriteEntity>> = repository.favorites
@@ -184,7 +226,11 @@ class Lili8kViewModel(application: Application) : AndroidViewModel(application) 
                 _uiState.update {
                     it.copy(
                         isSyncing = false,
-                        statusMessage = "${sub.name} mis à jour (${sub.channelCount} chaînes, ${sub.movieCount} films, ${sub.seriesCount} séries)."
+                        statusMessage = if (sub.status == "Connexion à vérifier") {
+                            "${sub.name} enregistré. Connexion à vérifier ; vos contenus déjà chargés sont conservés."
+                        } else {
+                            "${sub.name} mis à jour (${sub.channelCount} chaînes, ${sub.movieCount} films, ${sub.seriesCount} séries)."
+                        }
                     )
                 }
             }.onFailure { err ->
@@ -217,7 +263,11 @@ class Lili8kViewModel(application: Application) : AndroidViewModel(application) 
                 _uiState.update {
                     it.copy(
                         isSyncing = false,
-                        statusMessage = "${sub.name} synchronisé (${sub.channelCount} chaînes, ${sub.movieCount} films, ${sub.seriesCount} séries)."
+                        statusMessage = if (sub.status == "Connexion à vérifier") {
+                            "${sub.name} enregistré. Connexion à vérifier ; vous pourrez relancer le chargement plus tard."
+                        } else {
+                            "${sub.name} synchronisé (${sub.channelCount} chaînes, ${sub.movieCount} films, ${sub.seriesCount} séries)."
+                        }
                     )
                 }
             }.onFailure { err ->

@@ -89,6 +89,25 @@ object StreamingPlatformsCatalog {
             platform.matchKeywords.any { kw -> hay.contains(kw) }
         }
     }
+
+    // The home row only needs a count. Avoid allocating a second full filtered
+    // catalogue for every visible platform card on memory-constrained TV boxes.
+    fun countMatchesForPlatform(
+        platform: StreamingPlatformSpec,
+        vod: List<VodItemEntity>,
+        channels: List<ChannelEntity>
+    ): Int {
+        val keywords = platform.matchKeywords
+        val vodCount = vod.count { item ->
+            val hay = "${item.title} ${item.category} ${item.genre} ${item.synopsis}".lowercase()
+            keywords.any(hay::contains)
+        }
+        val channelCount = channels.count { channel ->
+            val hay = "${channel.name} ${channel.category} ${channel.currentProgram}".lowercase()
+            keywords.any(hay::contains)
+        }
+        return vodCount + channelCount
+    }
 }
 
 @Composable
@@ -112,8 +131,7 @@ fun StreamingPlatformsRow(
             items(StreamingPlatformsCatalog.platforms, key = { it.id }) { platform ->
                 val accent = Color(platform.accentHex)
                 val matchedCount = remember(platform.id, vodItems, channels) {
-                    StreamingPlatformsCatalog.matchVodForPlatform(platform, vodItems).size +
-                        StreamingPlatformsCatalog.matchChannelsForPlatform(platform, channels).size
+                    StreamingPlatformsCatalog.countMatchesForPlatform(platform, vodItems, channels)
                 }
                 Surface(
                     color = palette.surfaceGlass.copy(alpha = 0.85f),

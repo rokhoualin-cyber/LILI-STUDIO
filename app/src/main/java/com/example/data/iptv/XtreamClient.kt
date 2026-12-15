@@ -5,6 +5,7 @@ import com.example.data.local.EpisodeEntity
 import com.example.data.local.VodItemEntity
 import com.example.data.model.ChannelSection
 import com.example.data.model.VodType
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -98,10 +99,10 @@ class XtreamClient(private val httpClient: OkHttpClient) {
 
             val normalizedStatus = rawStatus?.trim().orEmpty()
             val lowerStatus = normalizedStatus.lowercase(Locale.ROOT)
-            val isExplicitAuthReject = authFlag == "0" && (
-                lowerStatus in INVALID_STATUS_VALUES ||
-                    (lowerStatus.isEmpty() && parsedExpEpochSec == null)
-                )
+            // An explicit auth=0 response is a server-side rejection, even when
+            // the provider also sends a future expiry date or a misleading status label.
+            val isExplicitAuthReject = authFlag?.trim() == "0" ||
+                lowerStatus in INVALID_STATUS_VALUES
             if (isExplicitAuthReject) {
                 return XtreamAccountDecision(
                     accepted = false,
@@ -222,13 +223,13 @@ class XtreamClient(private val httpClient: OkHttpClient) {
         val baseUrl = auth.resolvedBaseUrl
         val liveExt = auth.preferredLiveExtension
 
-        // Category endpoints are strictly optional: failures never invalidate a valid account.
-        val liveCatMap = runCatching { fetchCategoryMap(baseUrl, username, password, "get_live_categories") }.getOrDefault(emptyMap())
-        val vodCatMap = runCatching { fetchCategoryMap(baseUrl, username, password, "get_vod_categories") }.getOrDefault(emptyMap())
-        val seriesCatMap = runCatching { fetchCategoryMap(baseUrl, username, password, "get_series_categories") }.getOrDefault(emptyMap())
+        // Category endpoints are optional, but cancellation must still stop the sync.
+        val liveCatMap = fetchCategoryMapOptional(baseUrl, username, password, "get_live_categories")
+        val vodCatMap = fetchCategoryMapOptional(baseUrl, username, password, "get_vod_categories")
+        val seriesCatMap = fetchCategoryMapOptional(baseUrl, username, password, "get_series_categories")
 
         // Stream endpoints MUST propagate real HTTP/network/parse errors instead of returning silent empty lists.
-        val liveArray = fetchJsonArrayStrict(
+        val liveArray = fetchJsonArrayOptional(
             url = buildApiUrl(baseUrl, username, password, "get_live_streams"),
             contextLabel = "de chargement des chaînes Live Xtream"
         )
@@ -262,7 +263,7 @@ class XtreamClient(private val httpClient: OkHttpClient) {
                 name = name,
                 category = catName,
                 section = section,
-                streamUrl = directSource ?: "$baseUrl/live/$username/$password/$streamId.$liveExt",
+                streamUrl = directSource ?: buildStreamUrl(baseUrl, "live", username, password, "$streamId.$liveExt"),
                 logoUrl = logo,
                 epgChannelId = epgId,
                 catchupDays = tvArchiveDays,
@@ -272,7 +273,7 @@ class XtreamClient(private val httpClient: OkHttpClient) {
             )
         }
 
-        val vodArray = fetchJsonArrayStrict(
+        val vodArray = fetchJsonArrayOptional(
             url = buildApiUrl(baseUrl, username, password, "get_vod_streams"),
             contextLabel = "de chargement des films VOD Xtream"
         )
@@ -300,7 +301,7 @@ class XtreamClient(private val httpClient: OkHttpClient) {
                 category = catName,
                 posterUrl = poster,
                 backdropUrl = poster,
-                streamUrl = directSource ?: "$baseUrl/movie/$username/$password/$streamId.$ext",
+                streamUrl = directSource ?: buildStreamUrl(baseUrl, "movie", username, password, "$streamId.$ext"),
                 rating = rating,
                 genre = catName,
                 isFeatured = idx < 5,
@@ -309,7 +310,7 @@ class XtreamClient(private val httpClient: OkHttpClient) {
             )
         }
 
-        val seriesArray = fetchJsonArrayStrict(
+        val seriesArray = fetchJsonArrayOptional(
             url = buildApiUrl(baseUrl, username, password, "get_series"),
             contextLabel = "de chargement des séries Xtream"
         )
@@ -352,10 +353,15 @@ class XtreamClient(private val httpClient: OkHttpClient) {
             )
         }
 
+        val allVod = movies + series
+        if (channels.isEmpty() && allVod.isEmpty()) {
+            error("Le compte Xtream est authentifié, mais le serveur n'a renvoyé aucune chaîne ni aucun contenu VOD. Synchronisation non validée.")
+        }
+
         XtreamSyncResult(
             account = auth.account,
             channels = channels,
-            vodItems = movies + series
+            vodItems = allVod
         )
     }
 
@@ -367,7 +373,13 @@ class XtreamClient(private val httpClient: OkHttpClient) {
         seriesExternalId: String
     ): List<EpisodeEntity> = withContext(Dispatchers.IO) {
         val baseUrl = normalizeBaseUrl(serverUrl)
-        val url = buildApiUrl(baseUrl, username, password, "get_series_info") + "&series_id=$seriesExternalId"
+        val url = buildApiUrl(baseUrl, username, password, "get_series_info")
+            .toHttpUrlOrNull()
+            ?.newBuilder()
+            ?.addQueryParameter("series_id", seriesExternalId)
+            ?.build()
+            ?.toString()
+            ?: error("URL de chargement des épisodes Xtream invalide.")
         val response = executeGetStrict(url, contextLabel = "de chargement des épisodes Xtream")
         val resolvedBase = deriveBaseUrlFromFinalUrl(response.finalUrl, fallback = baseUrl)
         val obj = runCatching { json.parseToJsonElement(response.body).jsonObject }
@@ -412,13 +424,26 @@ class XtreamClient(private val httpClient: OkHttpClient) {
                         title = title,
                         duration = duration,
                         synopsis = plot,
-                        streamUrl = directSource ?: "$resolvedBase/series/$username/$password/$epId.$ext",
+                        streamUrl = directSource ?: buildStreamUrl(resolvedBase, "series", username, password, "$epId.$ext"),
                         stillUrl = still
                     )
                 )
             }
         }
         result.sortedWith(compareBy({ it.seasonNumber }, { it.episodeNumber }))
+    }
+
+    private suspend fun fetchCategoryMapOptional(
+        baseUrl: String,
+        username: String,
+        password: String,
+        action: String
+    ): Map<String, String> = try {
+        fetchCategoryMap(baseUrl, username, password, action)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        emptyMap()
     }
 
     private suspend fun fetchCategoryMap(
@@ -441,6 +466,27 @@ class XtreamClient(private val httpClient: OkHttpClient) {
         }.toMap()
     }
 
+    /**
+     * Credentials are path segments in Xtream playback URLs. Encode each segment
+     * independently so reserved characters (/, ?, #, spaces, etc.) cannot corrupt
+     * the generated URL or redirect the player to a different path.
+     */
+    private fun buildStreamUrl(
+        baseUrl: String,
+        mediaType: String,
+        username: String,
+        password: String,
+        streamFile: String
+    ): String {
+        val builder = baseUrl.toHttpUrlOrNull()?.newBuilder()
+            ?: error("URL serveur Xtream invalide : $baseUrl")
+        builder.addPathSegment(mediaType)
+            .addPathSegment(username)
+            .addPathSegment(password)
+            .addPathSegment(streamFile)
+        return builder.build().toString()
+    }
+
     private fun buildApiUrl(
         baseUrl: String,
         username: String,
@@ -455,6 +501,19 @@ class XtreamClient(private val httpClient: OkHttpClient) {
             builder.addQueryParameter("action", action)
         }
         return builder.build().toString()
+    }
+
+    /**
+     * Xtream providers often expose only the content types included in a package.
+     * A genuine HTTP 404 means this API action is not implemented; other HTTP,
+     * authentication, network and malformed-response errors must remain visible.
+     */
+    private suspend fun fetchJsonArrayOptional(url: String, contextLabel: String): JsonArray {
+        return try {
+            fetchJsonArrayStrict(url, contextLabel)
+        } catch (e: IllegalStateException) {
+            if (e.message.orEmpty().contains("HTTP 404")) JsonArray(emptyList()) else throw e
+        }
     }
 
     private suspend fun fetchJsonArrayStrict(url: String, contextLabel: String): JsonArray {
@@ -485,7 +544,7 @@ class XtreamClient(private val httpClient: OkHttpClient) {
             try {
                 val request = Request.Builder()
                     .url(url)
-                    .header("User-Agent", "LILI8K-Player/1.0 (Android)")
+                    .header("User-Agent", "LILI-STUDIO-Player/1.0 (Android)")
                     .build()
                 httpClient.newCall(request).execute().use { response ->
                     val code = response.code

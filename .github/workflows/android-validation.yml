@@ -1,0 +1,86 @@
+name: Android validation
+
+on:
+  push:
+    branches:
+      - fix/subscription-auth-validation
+  pull_request:
+    branches:
+      - main
+      - fix/subscription-auth-validation
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Push and pull_request events can target the same branch at once. Share one
+# concurrency group so duplicate builds do not compete for runner time or Maven.
+concurrency:
+  group: android-validation-${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      # AI Studio's Gradle config expects this local debug keystore.
+      - name: Generate CI debug keystore
+        run: |
+          keytool -genkeypair -v \
+            -keystore debug.keystore \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+
+      # GitHub-hosted Ubuntu runners already include the Android SDK.
+      - name: Validate unit tests and debug APK
+        run: |
+          chmod +x ./gradlew
+          for attempt in 1 2 3; do
+            set +e
+            ./gradlew --no-daemon --no-configuration-cache testDebugUnitTest assembleDebug 2>&1 | tee gradle-build.log
+            status=${PIPESTATUS[0]}
+            set -e
+            if [ "$status" -eq 0 ]; then
+              exit 0
+            fi
+            if ! grep -Eq 'Received status code 429|HTTP 429|Too Many Requests|Could not GET.*maven' gradle-build.log; then
+              exit "$status"
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              exit "$status"
+            fi
+            echo "Maven Central rate limit detected; retrying in $((attempt * 30)) seconds (attempt $((attempt + 1))/3)."
+            sleep $((attempt * 30))
+          done
+
+      - name: Upload unit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: LILI-STUDIO-unit-test-reports
+          path: app/build/test-results/testDebugUnitTest/*.xml
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Upload verified debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: LILI-STUDIO-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14

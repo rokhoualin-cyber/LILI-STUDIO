@@ -1,6 +1,7 @@
 package com.example.data.local
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.example.data.model.ChannelSection
 import com.example.data.model.SubscriptionType
@@ -27,7 +28,10 @@ data class SubscriptionEntity(
     val seriesCount: Int = 0
 )
 
-@Entity(tableName = "channels")
+@Entity(
+    tableName = "channels",
+    indices = [Index(value = ["subscriptionId", "channelNumber", "name"]), Index(value = ["subscriptionId", "section", "channelNumber", "name"]), Index(value = ["subscriptionId", "category", "channelNumber", "name"])]
+)
 data class ChannelEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
     val subscriptionId: Long,
@@ -48,7 +52,10 @@ data class ChannelEntity(
     val stalkerCmd: String = ""
 )
 
-@Entity(tableName = "vod_items")
+@Entity(
+    tableName = "vod_items",
+    indices = [Index(value = ["subscriptionId", "isFeatured", "id"]), Index(value = ["subscriptionId", "mediaType", "isFeatured", "id"])]
+)
 data class VodItemEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
     val subscriptionId: Long,
@@ -72,7 +79,10 @@ data class VodItemEntity(
     val stalkerCmd: String = ""
 )
 
-@Entity(tableName = "episodes")
+@Entity(
+    tableName = "episodes",
+    indices = [Index(value = ["subscriptionId", "seriesExternalId", "seasonNumber", "episodeNumber"])]
+)
 data class EpisodeEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
     val subscriptionId: Long,

@@ -5,6 +5,7 @@ import com.example.data.local.VodItemEntity
 import com.example.data.model.ChannelSection
 import com.example.data.model.VodType
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import java.util.Locale
 
 data class M3uParseResult(
     val channels: List<ChannelEntity>,
@@ -15,7 +16,8 @@ object M3uParser {
 
     private val attrRegex = Regex("""([a-zA-Z0-9_-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s,]+))""")
     private val yearRegex = Regex("""\((\d{4})\)""")
-    private val seriesEpisodeRegex = Regex("""(?i)\bS\d{1,2}\s*E\d{1,3}\b""")
+    private val seriesEpisodeRegex = Regex("""(?i)\b(?:S\d{1,2}\s*E\d{1,3}|\d{1,2}\s*[x×]\s*\d{1,3}|season\s*\d{1,2}\s*episode\s*\d{1,3})\b""")
+    private val seriesGroupKeywords = listOf("series", "séries", "serie", "tv shows", "tv-show", "shows", "seasons", "saisons", "episodes", "épisodes")
     private val directProtocols = listOf("http://", "https://", "rtsp://", "rtmp://", "udp://", "rtp://", "srt://", "mms://")
 
     private val sportKeywords = listOf(
@@ -29,9 +31,6 @@ object M3uParser {
     private val movieKeywords = listOf(
         "film", "films", "movie", "movies", "vod", "cinema", "cinéma", "box office", "4k movies"
     )
-    private val seriesKeywords = listOf(
-        "serie", "series", "séries", "tv show", "shows", "netflix", "disney+", "prime video", "apple tv"
-    )
     private val adultKeywords = listOf(
         "adult", "adults", "xxx", "18+", "+18", "erotic", "érotique", "for adults", "porn"
     )
@@ -42,12 +41,32 @@ object M3uParser {
         directStreamName: String? = null,
         directStreamUrl: String? = null
     ): M3uParseResult {
-        val cleanedContent = content.removePrefix("\uFEFF").trim()
-        // Handle direct .m3u8 media/master playlist (segments like #EXT-X-TARGETDURATION or variants #EXT-X-STREAM-INF)
-        if (cleanedContent.contains("#EXT-X-TARGETDURATION") ||
+        val cleanedContent = content.removePrefix("\uFEFF")
+        val isHlsPlaylist = cleanedContent.contains("#EXT-X-TARGETDURATION") ||
             cleanedContent.contains("#EXT-X-STREAM-INF") ||
             cleanedContent.contains("#EXT-X-MEDIA-SEQUENCE")
-        ) {
+        return parseLines(
+            lines = cleanedContent.lineSequence(),
+            subscriptionId = subscriptionId,
+            directStreamName = directStreamName,
+            directStreamUrl = directStreamUrl,
+            isHlsPlaylist = isHlsPlaylist
+        )
+    }
+
+    /**
+     * Parses a playlist as a sequence of lines. Callers can feed a buffered network
+     * reader directly so the complete M3U document is never copied into one String.
+     */
+    fun parseLines(
+        lines: Sequence<String>,
+        subscriptionId: Long,
+        directStreamName: String? = null,
+        directStreamUrl: String? = null,
+        isHlsPlaylist: Boolean = false
+    ): M3uParseResult {
+        // Handle direct .m3u8 media/master playlists without materializing the body.
+        if (isHlsPlaylist) {
             if (!directStreamUrl.isNullOrBlank()) {
                 val single = ChannelEntity(
                     subscriptionId = subscriptionId,
@@ -64,7 +83,7 @@ object M3uParser {
         }
 
         val baseHttpUrl = directStreamUrl?.let { it.toHttpUrlOrNull() }
-        val lines = cleanedContent.lineSequence().map { it.removePrefix("\uFEFF").trim() }.toList()
+        val normalizedLines = lines.map { it.removePrefix("\uFEFF").trim() }
         val channels = mutableListOf<ChannelEntity>()
         val vodItems = mutableListOf<VodItemEntity>()
 
@@ -80,7 +99,7 @@ object M3uParser {
         var pendingChannelNumber: Int? = null
         var channelIdx = 1
 
-        for (line in lines) {
+        for (line in normalizedLines) {
             if (line.isEmpty()) continue
             if (line.startsWith("#EXTM3U", ignoreCase = true)) continue
 
@@ -149,20 +168,26 @@ object M3uParser {
             val group = pendingGroup.ifBlank { "Général" }
             val lowerGroup = group.lowercase()
             val lowerName = name.lowercase()
-            val lowerUrl = resolvedStreamUrl.lowercase()
+            // Ignore signed URL query strings/fragments when detecting media extensions.
+            val lowerUrl = resolvedStreamUrl.substringBefore('?').substringBefore('#').lowercase(Locale.ROOT)
 
             val isAdult = adultKeywords.any { lowerGroup.contains(it) || lowerName.contains(it) }
             val quality = detectQuality(name, resolvedStreamUrl)
 
-            val looksLikeMovieFile = lowerUrl.endsWith(".mp4") ||
-                lowerUrl.endsWith(".mkv") ||
-                lowerUrl.endsWith(".avi") ||
+            val looksLikeMovieFile = listOf(
+                ".mp4", ".mkv", ".avi", ".mov", ".wmv", ".flv", ".webm",
+                ".m4v", ".mpg", ".mpeg"
+            ).any { lowerUrl.endsWith(it) } ||
                 lowerUrl.contains("/movie/") ||
                 movieKeywords.any { lowerGroup.contains(it) }
 
+            // Series playlists are not always named with S01E01. Respect explicit
+            // series/season/episode groups and common episode-number conventions too.
+            // Generic provider labels (Netflix, Disney+, etc.) are intentionally not
+            // treated as proof of a series because they can contain both films and shows.
             val looksLikeSeries = lowerUrl.contains("/series/") ||
-                seriesEpisodeRegex.containsMatchIn(name) ||
-                seriesKeywords.any { lowerGroup.contains(it) }
+                seriesGroupKeywords.any { lowerGroup.contains(it) } ||
+                seriesEpisodeRegex.containsMatchIn(name)
 
             when {
                 looksLikeSeries -> {
@@ -179,7 +204,7 @@ object M3uParser {
                             streamUrl = finalStreamUrl,
                             year = year,
                             genre = group,
-                            isFeatured = vodItems.count { it.isFeatured } < 6,
+                            isFeatured = vodItems.size < 6,
                             isAdult = isAdult,
                             qualityBadge = quality
                         )
@@ -199,7 +224,7 @@ object M3uParser {
                             streamUrl = finalStreamUrl,
                             year = year,
                             genre = group,
-                            isFeatured = vodItems.count { it.isFeatured } < 6,
+                            isFeatured = vodItems.size < 6,
                             isAdult = isAdult,
                             qualityBadge = quality
                         )

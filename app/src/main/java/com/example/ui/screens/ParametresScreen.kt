@@ -153,7 +153,7 @@ fun ParametresScreen(
                         color = palette.primary
                     )
                     Text(
-                        text = "Xtream Codes • M3U • M3U8 • Portail Stalker (MAC)",
+                        text = "Xtream • M3U / M3U8 • Stalker / MAG / MAC • OTT / STB / autres formats. Le dernier ajouté devient actif ; les précédents restent enregistrés.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = palette.textSecondary
                     )

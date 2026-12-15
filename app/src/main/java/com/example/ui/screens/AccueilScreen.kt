@@ -42,6 +42,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -106,10 +107,16 @@ fun AccueilScreen(
         isWideLayout -> 28.dp
         else -> 16.dp
     }
-    val allVod = movies + series
-    val popularMovies = movies.sortedByDescending { it.rating.toDoubleOrNull() ?: 0.0 }.ifEmpty { movies }
-    val popularSeries = series.sortedByDescending { it.rating.toDoubleOrNull() ?: 0.0 }.ifEmpty { series }
-    val trendingItems = (featuredVod + movies.take(6) + series.take(6)).distinctBy { it.id }
+    val allVod = remember(movies, series) { movies + series }
+    val popularMovies = remember(movies) {
+        movies.sortedByDescending { it.rating.toDoubleOrNull() ?: 0.0 }.ifEmpty { movies }
+    }
+    val popularSeries = remember(series) {
+        series.sortedByDescending { it.rating.toDoubleOrNull() ?: 0.0 }.ifEmpty { series }
+    }
+    val trendingItems = remember(featuredVod, movies, series) {
+        (featuredVod + movies.take(6) + series.take(6)).distinctBy { it.id }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),

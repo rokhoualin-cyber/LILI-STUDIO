@@ -26,7 +26,7 @@ class LocalQrOnboardingServer(
 ) {
     private var serverSocket: ServerSocket? = null
     private var acceptJob: Job? = null
-    private val sessionToken = UUID.randomUUID().toString().take(8)
+    private val sessionToken = UUID.randomUUID().toString().replace("-", "")
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
     var activeUrl: String? = null
@@ -34,7 +34,9 @@ class LocalQrOnboardingServer(
 
     fun start(): String? {
         stop()
-        val ip = findLocalIpv4Address() ?: "127.0.0.1"
+        // A localhost QR is unusable from a phone. Do not display a QR
+        // unless the TV has a real LAN address reachable by another device.
+        val ip = findLocalIpv4Address() ?: return null
         val socket = runCatching { ServerSocket(8488) }.getOrElse {
             runCatching { ServerSocket(0) }.getOrNull()
         } ?: return null
@@ -91,25 +93,37 @@ class LocalQrOnboardingServer(
             val writer = OutputStreamWriter(s.getOutputStream(), Charsets.UTF_8)
             when {
                 method == "GET" && path.startsWith("/lili8k") -> {
-                    writeHttpResponse(writer, 200, "text/html; charset=utf-8", buildMobilePortalHtml())
+                    if (queryParam(path, "t") != sessionToken) {
+                        writeHttpResponse(writer, 403, "text/plain; charset=utf-8", "Session QR invalide")
+                    } else {
+                        writeHttpResponse(writer, 200, "text/html; charset=utf-8", buildMobilePortalHtml())
+                    }
                 }
                 method == "POST" && path.startsWith("/api/subscribe") -> {
-                    val draft = parseFormOrJson(body)
-                    if (draft != null && draft.serverUrl.isNotBlank()) {
-                        onSubscriptionReceived(draft)
+                    if (queryParam(path, "t") != sessionToken) {
                         writeHttpResponse(
-                            writer,
-                            200,
-                            "application/json; charset=utf-8",
-                            """{"ok":true,"message":"Abonnement transmis à LILI8K"}"""
+                            writer, 403, "application/json; charset=utf-8",
+                            """{"ok":false,"message":"Session QR invalide ou expirée"}"""
                         )
                     } else {
-                        writeHttpResponse(
-                            writer,
-                            400,
-                            "application/json; charset=utf-8",
-                            """{"ok":false,"message":"URL serveur requise"}"""
-                        )
+                        val draft = parseFormOrJson(body)
+                        if (draft != null && draft.serverUrl.isNotBlank()) {
+                            val accepted = runCatching { onSubscriptionReceived(draft) }.isSuccess
+                            writeHttpResponse(
+                                writer,
+                                if (accepted) 200 else 500,
+                                "application/json; charset=utf-8",
+                                if (accepted) """{"ok":true,"message":"Abonnement transmis à LILI8K"}"""
+                                else """{"ok":false,"message":"Échec de l'enregistrement dans LILI8K"}"""
+                            )
+                        } else {
+                            writeHttpResponse(
+                                writer,
+                                400,
+                                "application/json; charset=utf-8",
+                                """{"ok":false,"message":"URL serveur requise"}"""
+                            )
+                        }
                     }
                 }
                 else -> {
@@ -117,6 +131,17 @@ class LocalQrOnboardingServer(
                 }
             }
             writer.flush()
+        }
+    }
+
+    private fun queryParam(requestTarget: String, key: String): String? {
+        val query = requestTarget.substringAfter('?', "")
+        return query.split("&").firstNotNullOfOrNull { pair ->
+            val index = pair.indexOf('=')
+            if (index <= 0) null else {
+                val name = URLDecoder.decode(pair.substring(0, index), "UTF-8")
+                if (name == key) URLDecoder.decode(pair.substring(index + 1), "UTF-8") else null
+            }
         }
     }
 
@@ -166,9 +191,24 @@ class LocalQrOnboardingServer(
     private fun findLocalIpv4Address(): String? {
         return runCatching {
             val interfaces = NetworkInterface.getNetworkInterfaces() ?: return@runCatching null
-            for (iface in interfaces) {
-                if (!iface.isUp || iface.isLoopback) continue
-                for (addr in iface.inetAddresses) {
+            val candidates = java.util.Collections.list(interfaces)
+                .filter { iface ->
+                    iface.isUp && !iface.isLoopback &&
+                        !iface.name.contains("tun", ignoreCase = true) &&
+                        !iface.name.contains("ppp", ignoreCase = true) &&
+                        !iface.name.contains("vpn", ignoreCase = true)
+                }
+                .sortedBy { iface ->
+                    when {
+                        iface.name.startsWith("wlan", ignoreCase = true) -> 0
+                        iface.name.startsWith("wifi", ignoreCase = true) -> 0
+                        iface.name.startsWith("eth", ignoreCase = true) -> 1
+                        iface.name.startsWith("en", ignoreCase = true) -> 1
+                        else -> 2
+                    }
+                }
+            for (iface in candidates) {
+                for (addr in java.util.Collections.list(iface.inetAddresses)) {
                     if (addr is Inet4Address && !addr.isLoopbackAddress && addr.isSiteLocalAddress) {
                         return@runCatching addr.hostAddress
                     }
@@ -243,7 +283,7 @@ class LocalQrOnboardingServer(
                 password: document.getElementById('password').value,
                 macAddress: document.getElementById('macAddress').value
               };
-              const res = await fetch('/api/subscribe', {
+              const res = await fetch('/api/subscribe?t=$sessionToken', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)

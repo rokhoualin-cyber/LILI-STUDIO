@@ -17,6 +17,7 @@ import com.example.data.model.PlaybackRequest
 import com.example.data.model.SubscriptionDraft
 import com.example.data.model.SubscriptionType
 import com.example.data.model.VodType
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import okhttp3.OkHttpClient
 import java.util.Locale
@@ -29,9 +30,15 @@ class IptvRepository(
 
     companion object {
         fun defaultHttpClient(): OkHttpClient = OkHttpClient.Builder()
-            .connectTimeout(20, TimeUnit.SECONDS)
-            .readTimeout(45, TimeUnit.SECONDS)
-            .writeTimeout(20, TimeUnit.SECONDS)
+            .connectTimeout(15, TimeUnit.SECONDS)
+            // Bound idle waits so a stalled provider does not leave Android TV
+            // showing an endless spinner. Large responses may still stream for minutes
+            // as long as data continues to arrive.
+            .readTimeout(25, TimeUnit.SECONDS)
+            // Keep room for genuinely large catalogues while preventing a single
+            // stalled sync from occupying the app for half an hour.
+            .callTimeout(10, TimeUnit.MINUTES)
+            .writeTimeout(30, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .followRedirects(true)
             .followSslRedirects(true)
@@ -42,9 +49,19 @@ class IptvRepository(
     private val xtreamClient = XtreamClient(httpClient)
     private val stalkerClient = StalkerClient(httpClient)
 
+    // Preserve structured concurrency: cancellation must propagate, not become Result.failure.
+    private suspend fun <T> resultOf(block: suspend () -> T): Result<T> = try {
+        Result.success(block())
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (t: Throwable) {
+        Result.failure(t)
+    }
+
     val subscriptions: Flow<List<SubscriptionEntity>> = db.subscriptionDao().observeAll()
     val activeSubscription: Flow<SubscriptionEntity?> = db.subscriptionDao().observeActive()
     val allChannels: Flow<List<ChannelEntity>> = db.channelDao().observeAll()
+    fun observeHomeChannelPreview(limit: Int): Flow<List<ChannelEntity>> = db.channelDao().observeHomePreview(limit)
     val allVod: Flow<List<VodItemEntity>> = db.vodDao().observeAll()
     val favorites: Flow<List<FavoriteEntity>> = db.favoriteDao().observeAll()
     val watchHistory: Flow<List<WatchHistoryEntity>> = db.watchHistoryDao().observeRecent()
@@ -52,8 +69,17 @@ class IptvRepository(
     fun observeChannelsBySection(section: ChannelSection): Flow<List<ChannelEntity>> =
         db.channelDao().observeBySection(section)
 
+    fun observeChannelPreviewBySection(section: ChannelSection, limit: Int): Flow<List<ChannelEntity>> =
+        db.channelDao().observePreviewBySection(section, limit)
+
+    fun observeChannelCountBySection(section: ChannelSection): Flow<Int> =
+        db.channelDao().observeCountBySection(section)
+
     fun observeVodByType(type: VodType): Flow<List<VodItemEntity>> =
         db.vodDao().observeByType(type)
+
+    fun observeVodPreviewByType(type: VodType, limit: Int): Flow<List<VodItemEntity>> =
+        db.vodDao().observePreviewByType(type, limit)
 
     fun observeIsFavorite(itemKey: String): Flow<Boolean> =
         db.favoriteDao().observeIsFavorite(itemKey)
@@ -62,7 +88,7 @@ class IptvRepository(
         db.episodeDao().observeEpisodes(subscriptionId, seriesExternalId)
 
     suspend fun addAndSyncSubscription(draft: SubscriptionDraft): Result<SubscriptionEntity> =
-        runCatching {
+        resultOf {
             val type = draft.resolvedType()
             val previousActiveId = db.subscriptionDao().getActiveOnce()?.id
             val entity = SubscriptionEntity(
@@ -73,25 +99,61 @@ class IptvRepository(
                 password = draft.password.trim(),
                 macAddress = draft.macAddress.trim(),
                 epgUrl = draft.epgUrl.trim(),
+                expirationDate = draft.expirationDate.trim().ifBlank { "Non renseignée" },
                 isActive = false,
                 status = "Synchronisation..."
             )
             val newId = db.subscriptionDao().insert(entity)
             val inserted = db.subscriptionDao().getById(newId) ?: entity.copy(id = newId)
+            // The newest saved subscription becomes active immediately. Previous
+            // subscriptions remain stored and can be selected again at any time.
+            db.subscriptionDao().setActive(newId)
             try {
                 val synced = syncSubscriptionInternal(inserted.copy(isActive = true))
                 db.subscriptionDao().setActive(synced.id)
                 db.subscriptionDao().getById(synced.id) ?: synced.copy(isActive = true)
-            } catch (t: Throwable) {
+            } catch (cancelled: CancellationException) {
+                // A cancelled first sync must not leave the newly-added empty
+                // subscription replacing a previously working active catalogue.
                 db.withTransaction {
-                    db.channelDao().deleteBySubscription(newId)
-                    db.vodDao().deleteBySubscription(newId)
-                    db.episodeDao().deleteBySubscription(newId)
-                    db.subscriptionDao().deleteById(newId)
+                    val pending = inserted.copy(
+                        isActive = previousActiveId == null,
+                        status = "Synchronisation interrompue"
+                    )
+                    db.subscriptionDao().update(pending)
                     if (previousActiveId != null) {
                         db.subscriptionDao().setActive(previousActiveId)
                     }
                 }
+                throw cancelled
+            } catch (t: Throwable) {
+                // A network/provider response failure is not proof that a subscription
+                // is expired. Keep the new entry for retry, but restore the previous
+                // active subscription so its already-synced catalogue stays visible.
+                if (isConfirmedExpired(t)) {
+                    db.withTransaction {
+                        db.channelDao().deleteBySubscription(newId)
+                        db.vodDao().deleteBySubscription(newId)
+                        db.episodeDao().deleteBySubscription(newId)
+                        db.subscriptionDao().deleteById(newId)
+                        if (previousActiveId != null) {
+                            db.subscriptionDao().setActive(previousActiveId)
+                        }
+                    }
+                    throw t
+                }
+                db.withTransaction {
+                    val pending = inserted.copy(
+                        isActive = previousActiveId == null,
+                        status = "Connexion à vérifier"
+                    )
+                    db.subscriptionDao().update(pending)
+                    if (previousActiveId != null) {
+                        db.subscriptionDao().setActive(previousActiveId)
+                    }
+                }
+                // Preserve the new subscription for retry and surface the real
+                // provider/network error without displacing the previous catalogue.
                 throw t
             }
         }
@@ -99,7 +161,7 @@ class IptvRepository(
     suspend fun updateAndSyncSubscription(
         subscriptionId: Long,
         draft: SubscriptionDraft
-    ): Result<SubscriptionEntity> = runCatching {
+    ): Result<SubscriptionEntity> = resultOf {
         val existing = db.subscriptionDao().getById(subscriptionId)
             ?: error("Abonnement introuvable.")
         val type = draft.resolvedType()
@@ -111,16 +173,45 @@ class IptvRepository(
             password = draft.password.trim(),
             macAddress = draft.macAddress.trim(),
             epgUrl = draft.epgUrl.trim(),
+            expirationDate = draft.expirationDate.trim().ifBlank { existing.expirationDate },
             isDemo = false,
             isActive = true,
             status = "Synchronisation..."
         )
-        val synced = syncSubscriptionInternal(candidate)
+        val synced = try {
+            syncSubscriptionInternal(candidate)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (t: Throwable) {
+            if (isConfirmedExpired(t)) throw t
+            // Keep the edited connection details and existing cached catalogue.
+            // Temporary outages or unsupported server responses must not erase data.
+            val pending = candidate.copy(
+                isActive = existing.isActive,
+                status = "Connexion à vérifier"
+            )
+            db.subscriptionDao().update(pending)
+            // Preserve the edited subscription and cached catalogue, while exposing
+            // the actual sync failure to the UI and clearing its loading indicator.
+            throw t
+        }
         db.subscriptionDao().setActive(synced.id)
         db.subscriptionDao().getById(synced.id) ?: synced
     }
 
-    suspend fun syncSubscription(subscriptionId: Long): Result<SubscriptionEntity> = runCatching {
+    private fun isConfirmedExpired(error: Throwable): Boolean {
+        var current: Throwable? = error
+        while (current != null) {
+            val message = current.message.orEmpty()
+            if (message.contains("Abonnement expiré le", ignoreCase = true) ||
+                message.contains("subscription expired on", ignoreCase = true)
+            ) return true
+            current = current.cause
+        }
+        return false
+    }
+
+    suspend fun syncSubscription(subscriptionId: Long): Result<SubscriptionEntity> = resultOf {
         val sub = db.subscriptionDao().getById(subscriptionId)
             ?: error("Abonnement introuvable.")
         syncSubscriptionInternal(sub)
@@ -139,27 +230,21 @@ class IptvRepository(
                     username = sub.username,
                     password = sub.password
                 )
-                val taggedChannels = res.channels.map {
-                    if (it.subscriptionId == sub.id) it else it.copy(subscriptionId = sub.id)
-                }
-                val taggedVod = res.vodItems.map {
-                    if (it.subscriptionId == sub.id) it else it.copy(subscriptionId = sub.id)
-                }
                 val updated = sub.copy(
                     status = res.account.status,
                     expirationDate = res.account.expirationDate,
                     maxConnections = res.account.maxConnections,
                     lastSyncedAt = System.currentTimeMillis(),
-                    channelCount = taggedChannels.size,
-                    movieCount = taggedVod.count { it.mediaType == VodType.MOVIE },
-                    seriesCount = taggedVod.count { it.mediaType == VodType.SERIES }
+                    channelCount = res.channels.size,
+                    movieCount = res.vodItems.count { it.mediaType == VodType.MOVIE },
+                    seriesCount = res.vodItems.count { it.mediaType == VodType.SERIES }
                 )
                 db.withTransaction {
                     db.channelDao().deleteBySubscription(sub.id)
                     db.vodDao().deleteBySubscription(sub.id)
                     db.episodeDao().deleteBySubscription(sub.id)
-                    db.channelDao().insertAll(taggedChannels)
-                    db.vodDao().insertAll(taggedVod)
+                    insertChannelsInBatches(res.channels)
+                    insertVodInBatches(res.vodItems)
                     db.subscriptionDao().update(updated)
                 }
                 return updated
@@ -183,11 +268,21 @@ class IptvRepository(
                     db.channelDao().deleteBySubscription(sub.id)
                     db.vodDao().deleteBySubscription(sub.id)
                     db.episodeDao().deleteBySubscription(sub.id)
-                    db.channelDao().insertAll(res.channels)
-                    db.vodDao().insertAll(res.vodItems)
+                    insertChannelsInBatches(res.channels)
+                    insertVodInBatches(res.vodItems)
                     db.subscriptionDao().update(updated)
                 }
                 return updated
+            }
+
+            SubscriptionType.OTHER -> {
+                val saved = sub.copy(
+                    status = "Format OTT / STB enregistré - protocole à identifier",
+                    expirationDate = sub.expirationDate.ifBlank { "Non renseignée" },
+                    lastSyncedAt = System.currentTimeMillis()
+                )
+                db.subscriptionDao().update(saved)
+                return saved
             }
 
             SubscriptionType.STALKER -> {
@@ -196,30 +291,43 @@ class IptvRepository(
                     portalUrl = sub.serverUrl,
                     macAddress = sub.macAddress
                 )
-                val taggedChannels = res.channels.map {
-                    if (it.subscriptionId == sub.id) it else it.copy(subscriptionId = sub.id)
-                }
-                val taggedVod = res.vodItems.map {
-                    if (it.subscriptionId == sub.id) it else it.copy(subscriptionId = sub.id)
-                }
                 val updated = sub.copy(
                     status = "Connecté (MAC)",
                     expirationDate = sub.expirationDate.ifBlank { "Sans expiration" },
                     lastSyncedAt = System.currentTimeMillis(),
-                    channelCount = taggedChannels.size,
-                    movieCount = taggedVod.count { it.mediaType == VodType.MOVIE },
-                    seriesCount = taggedVod.count { it.mediaType == VodType.SERIES }
+                    channelCount = res.channels.size,
+                    movieCount = res.vodItems.count { it.mediaType == VodType.MOVIE },
+                    seriesCount = res.vodItems.count { it.mediaType == VodType.SERIES }
                 )
                 db.withTransaction {
                     db.channelDao().deleteBySubscription(sub.id)
                     db.vodDao().deleteBySubscription(sub.id)
                     db.episodeDao().deleteBySubscription(sub.id)
-                    db.channelDao().insertAll(taggedChannels)
-                    db.vodDao().insertAll(taggedVod)
+                    insertChannelsInBatches(res.channels)
+                    insertVodInBatches(res.vodItems)
                     db.subscriptionDao().update(updated)
                 }
                 return updated
             }
+        }
+    }
+
+    // Split large catalogue writes into safe SQLite batches without imposing a
+    // maximum catalogue size. The surrounding Room transaction keeps replacement
+    // atomic: old rows are restored if any batch fails.
+    private suspend fun insertChannelsInBatches(items: List<ChannelEntity>) {
+        // Iterate by range instead of chunked(): chunked() first allocates a
+        // second list containing every batch, which is unnecessary for huge playlists.
+        for (start in items.indices step 400) {
+            val end = minOf(start + 400, items.size)
+            db.channelDao().insertAll(items.subList(start, end))
+        }
+    }
+
+    private suspend fun insertVodInBatches(items: List<VodItemEntity>) {
+        for (start in items.indices step 400) {
+            val end = minOf(start + 400, items.size)
+            db.vodDao().insertAll(items.subList(start, end))
         }
     }
 
@@ -313,10 +421,12 @@ class IptvRepository(
                     }
                     eps
                 } catch (t: Throwable) {
+                    if (t is CancellationException) throw t
                     val cached = db.episodeDao().getEpisodesOnce(sub.id, series.externalId)
                     if (cached.isNotEmpty()) cached else throw t
                 }
             }
+            SubscriptionType.OTHER -> emptyList()
             SubscriptionType.STALKER -> {
                 try {
                     val eps = stalkerClient.fetchSeriesEpisodes(
@@ -334,6 +444,7 @@ class IptvRepository(
                     }
                     eps
                 } catch (t: Throwable) {
+                    if (t is CancellationException) throw t
                     val cached = db.episodeDao().getEpisodesOnce(sub.id, series.externalId)
                     if (cached.isNotEmpty()) cached else throw t
                 }

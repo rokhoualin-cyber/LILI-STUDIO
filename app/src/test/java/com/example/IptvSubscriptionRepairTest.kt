@@ -1,9 +1,12 @@
 package com.example
 
+import com.example.data.iptv.M3uClient
 import com.example.data.iptv.M3uParser
 import com.example.data.iptv.StalkerClient
 import com.example.data.iptv.XtreamClient
 import com.example.data.model.ChannelSection
+import com.example.data.model.SubscriptionDraft
+import com.example.data.model.SubscriptionType
 import com.example.data.model.VodType
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
@@ -82,6 +85,45 @@ class IptvSubscriptionRepairTest {
     // -------------------------------------------------------------------------
 
     @Test
+    fun `m3u parser accepts large playlists without an artificial item ceiling`() {
+        val playlist = buildString {
+            append("#EXTM3U\n")
+            repeat(12_000) { index ->
+                append("#EXTINF:-1 tvg-id=\"channel-$index\" group-title=\"General\",Channel $index\n")
+                append("https://cdn.example.com/live/$index.m3u8\n")
+            }
+        }
+        val parsed = M3uParser.parse(
+            content = playlist,
+            subscriptionId = 900L,
+            directStreamUrl = "https://panel.example.com/playlist.m3u"
+        )
+        assertEquals(12_000, parsed.channels.size)
+        assertTrue(parsed.vodItems.isEmpty())
+        assertEquals("Channel 0", parsed.channels.first().name)
+        assertEquals("Channel 11999", parsed.channels.last().name)
+    }
+
+    @Test
+    fun `m3u parser consumes generated line sequence without requiring a playlist String`() {
+        val lines = sequence {
+            yield("#EXTM3U")
+            repeat(12_000) { index ->
+                yield("#EXTINF:-1 tvg-id=\"channel-$index\" group-title=\"General\",Channel $index")
+                yield("https://cdn.example.com/live/$index.m3u8")
+            }
+        }
+        val parsed = M3uParser.parseLines(
+            lines = lines,
+            subscriptionId = 901L,
+            directStreamUrl = "https://panel.example.com/playlist.m3u"
+        )
+        assertEquals(12_000, parsed.channels.size)
+        assertEquals("Channel 0", parsed.channels.first().name)
+        assertEquals("Channel 11999", parsed.channels.last().name)
+    }
+
+    @Test
     fun `m3u parser handles BOM, commas in titles, single quotes, VLC opts, EXTGRP isolation and relative URLs`() {
         val m3u = "\uFEFF" + """
             #EXTM3U
@@ -126,6 +168,25 @@ class IptvSubscriptionRepairTest {
     }
 
     @Test
+    fun `m3u classifies signed mp4 and mkv urls as vod`() {
+        val playlist = """
+            #EXTM3U
+            #EXTINF:-1,Film avec jeton
+            https://cdn.example/film.mp4?token=secret&expires=123
+            #EXTINF:-1,Autre film
+            https://cdn.example/other.mkv#signed
+        """.trimIndent()
+        val result = M3uParser.parse(
+            content = playlist,
+            subscriptionId = 78L,
+            directStreamUrl = "https://panel.example/playlist.m3u"
+        )
+        assertEquals(0, result.channels.size)
+        assertEquals(2, result.vodItems.size)
+        assertTrue(result.vodItems.all { it.mediaType == VodType.MOVIE })
+    }
+
+    @Test
     fun `m3u8 direct media playlist parses cleanly while empty or html error does not produce fake channels`() {
         val m3u8Master = """
             #EXTM3U
@@ -154,6 +215,83 @@ class IptvSubscriptionRepairTest {
         assertTrue(parsedHtml.vodItems.isEmpty())
     }
 
+    @Test
+    fun `m3u classifies explicit series groups and common episode names plus extended movie formats`() {
+        val playlist = """
+            #EXTM3U
+            #EXTINF:-1 group-title="Series",Show Name 1x02
+            https://cdn.example/episode-one.mkv
+            #EXTINF:-1 group-title="Séries",Autre émission - Saison 2 Episode 3
+            https://cdn.example/episode-two.mp4
+            #EXTINF:-1 group-title="Films",Film Web
+            https://cdn.example/movie.webm?token=abc
+            #EXTINF:-1 group-title="Films",Film Mobile
+            https://cdn.example/movie.m4v
+        """.trimIndent()
+
+        val result = M3uParser.parse(
+            content = playlist,
+            subscriptionId = 79L,
+            directStreamUrl = "https://panel.example/playlist.m3u"
+        )
+
+        assertEquals(0, result.channels.size)
+        assertEquals(4, result.vodItems.size)
+        assertEquals(2, result.vodItems.count { it.mediaType == VodType.SERIES })
+        assertEquals(2, result.vodItems.count { it.mediaType == VodType.MOVIE })
+    }
+
+    @Test
+    fun `subscription type aliases resolve to their matching IPTV protocol`() {
+        fun draft(type: String) = SubscriptionDraft(
+            name = "Test",
+            type = type,
+            serverUrl = "http://provider.example"
+        )
+
+        assertEquals(SubscriptionType.XTREAM, draft("Xtream Codes").resolvedType())
+        assertEquals(SubscriptionType.XTREAM, draft("XC API").resolvedType())
+        assertEquals(SubscriptionType.M3U8, draft("HLS").resolvedType())
+        assertEquals(SubscriptionType.M3U, draft("M3U Playlist").resolvedType())
+        assertEquals(SubscriptionType.STALKER, draft("MAG Portal").resolvedType())
+        assertEquals(SubscriptionType.STALKER, draft("Ministra").resolvedType())
+        assertEquals(SubscriptionType.OTHER, draft("OTT").resolvedType())
+        assertEquals(SubscriptionType.OTHER, draft("STB").resolvedType())
+        assertEquals(SubscriptionType.OTHER, draft("Unknown provider format").resolvedType())
+
+        // OTT/STB are labels only: supported protocols must be inferred from
+        // the actual connection details so they can be synchronized and played.
+        assertEquals(
+            SubscriptionType.XTREAM,
+            SubscriptionDraft("OTT login", "OTT", "http://panel.example", username = "u", password = "p").resolvedType()
+        )
+        assertEquals(
+            SubscriptionType.STALKER,
+            SubscriptionDraft("STB portal", "STB", "http://portal.example/c/", macAddress = "00:1A:79:12:34:56").resolvedType()
+        )
+        assertEquals(
+            SubscriptionType.M3U8,
+            SubscriptionDraft("OTT HLS", "OTT", "https://cdn.example/live.m3u8").resolvedType()
+        )
+
+        assertEquals(
+            SubscriptionType.M3U8,
+            SubscriptionDraft("Auto", "Unknown", "https://cdn.example/live.m3u8").resolvedType()
+        )
+        assertEquals(
+            SubscriptionType.M3U,
+            SubscriptionDraft("Auto", "Unknown", "https://panel.example/get.php?username=u").resolvedType()
+        )
+        assertEquals(
+            SubscriptionType.STALKER,
+            SubscriptionDraft("Auto", "Unknown", "http://portal.example/c/", macAddress = "00:1A:79:12:34:56").resolvedType()
+        )
+        assertEquals(
+            SubscriptionType.XTREAM,
+            SubscriptionDraft("Auto", "Unknown", "http://panel.example", username = "u", password = "p").resolvedType()
+        )
+    }
+
     // -------------------------------------------------------------------------
     // 2. XTREAM CODES AUTH, EXPIRY EDGE CASES, OPTIONAL CATEGORIES, RETRIES & ERRORS
     // -------------------------------------------------------------------------
@@ -168,8 +306,8 @@ class IptvSubscriptionRepairTest {
             assertEquals("Sans expiration", decision.expirationLabel)
         }
 
-        // Server says Expired + auth=0, but exp_date is missing/zero/malformed -> must NOT reject
-        assertTrue(XtreamClient.evaluateAccount("0", "Expired", null, "1", now).accepted)
+        // Explicit auth=0 is a server rejection even when expiry is missing.
+        assertFalse(XtreamClient.evaluateAccount("0", "Expired", null, "1", now).accepted)
         assertTrue(XtreamClient.evaluateAccount("1", "Expired", "0", "1", now).accepted)
         assertTrue(XtreamClient.evaluateAccount("1", "Expired", "bad-date", "1", now).accepted)
 
@@ -338,7 +476,7 @@ class IptvSubscriptionRepairTest {
                 path.contains("action=get_ordered_list") && path.contains("movie_id=500") ->
                     """{"js":{"data":[{"id":"s1","season_number":"1","is_season":"1","cmd":""}]}}"""
                 path.contains("action=get_ordered_list") ->
-                    """{"js":{"data":[{"id":"500","name":"Dune Série","cmd":"","is_series":"1","year":"2024"}]}}"""
+                    """{"js":{"data":[{"id":"500","name":"Dune Série","cmd":"","is_series":"true","year":"2024"}]}}"""
                 path.contains("action=create_link") ->
                     """{"js":{"cmd":"ffmpeg http://127.0.0.1:$portPlaceholder/tokenized/stream.m3u8"}}"""
                 else -> "{}"
@@ -434,4 +572,498 @@ class IptvSubscriptionRepairTest {
             stopHtml()
         }
     }
+
+
+    @Test
+    fun `stalker profile authorization denial is not swallowed as optional profile failure`() = runBlocking {
+        val (socket, stop) = startMockHttpServer { _, path, _ ->
+            when {
+                path.contains("action=handshake") ->
+                    MockHttpResponse(body = """{"js":{"token":"token"}}""")
+                path.contains("action=get_profile") ->
+                    MockHttpResponse(statusCode = 403, statusText = "Forbidden", body = "MAC blocked")
+                else ->
+                    MockHttpResponse(body = """{"js":{"data":[{"id":"1","name":"Channel","cmd":"http://stream.test/live"}]}}""")
+            }
+        }
+        try {
+            val client = StalkerClient(OkHttpClient.Builder().readTimeout(5, TimeUnit.SECONDS).build())
+            var thrown = false
+            try {
+                client.syncPortal(5L, "http://127.0.0.1:${socket.localPort}/c/", "00:1A:79:AA:BB:CC")
+            } catch (e: IllegalStateException) {
+                thrown = true
+                assertTrue(e.message.orEmpty().contains("403"))
+            }
+            assertTrue("Explicit Stalker profile HTTP 403 must reject the subscription", thrown)
+        } finally {
+            stop()
+        }
+    }
+
+    @Test
+    fun `stalker malformed vod catalog is not silently accepted as an empty catalog`() = runBlocking {
+        val (socket, stop) = startMockHttpServer { _, path, _ ->
+            when {
+                path.contains("action=handshake") ->
+                    MockHttpResponse(body = """{"js":{"token":"token"}}""")
+                path.contains("action=get_profile") ->
+                    MockHttpResponse(body = """{"js":{"blocked":"0"}}""")
+                path.contains("action=get_all_channels") ->
+                    MockHttpResponse(body = """{"js":{"data":[{"id":"1","name":"Channel","cmd":"http://stream.test/live"}]}}""")
+                path.contains("action=get_ordered_list") ->
+                    MockHttpResponse(body = """{"js":{"total_items":12}}""")
+                else -> MockHttpResponse(body = """{"js":[]}""")
+            }
+        }
+        try {
+            val client = StalkerClient(OkHttpClient.Builder().readTimeout(5, TimeUnit.SECONDS).build())
+            var thrown = false
+            try {
+                client.syncPortal(6L, "http://127.0.0.1:${socket.localPort}/c/", "00:1A:79:AA:BB:CC")
+            } catch (e: IllegalStateException) {
+                thrown = true
+                assertTrue(e.message.orEmpty().contains("VOD"))
+            }
+            assertTrue("Malformed Stalker VOD response must not be reported as a successful sync", thrown)
+        } finally {
+            stop()
+        }
+    }
+
+
+    @Test
+    fun `xtream accepts live only package when vod and series actions are unsupported`() = runBlocking {
+        val (socket, stop) = startMockHttpServer { _, path, _ ->
+            when {
+                path.contains("player_api.php") && !path.contains("action=") ->
+                    MockHttpResponse(body = """{"user_info":{"auth":1,"status":"Active","exp_date":"0"}}""")
+                path.contains("action=get_live_streams") ->
+                    MockHttpResponse(body = """[{"stream_id":7,"name":"Live channel"}]""")
+                path.contains("action=get_vod_streams") || path.contains("action=get_series") ->
+                    MockHttpResponse(statusCode = 404, statusText = "Not Found", body = "Unsupported action")
+                else -> MockHttpResponse(body = "[]")
+            }
+        }
+        try {
+            val client = XtreamClient(OkHttpClient.Builder().readTimeout(5, TimeUnit.SECONDS).build())
+            val result = client.syncAll(71L, "http://127.0.0.1:${socket.localPort}", "user", "pass")
+            assertEquals(1, result.channels.size)
+            assertEquals(0, result.vodItems.size)
+            assertEquals(71L, result.channels.first().subscriptionId)
+        } finally {
+            stop()
+        }
+    }
+
+    @Test
+    fun `xtream encodes special characters in playback credential path segments`() = runBlocking {
+        val (socket, stop) = startMockHttpServer { _, path, _ ->
+            when {
+                path.contains("player_api.php") && !path.contains("action=") ->
+                    MockHttpResponse(body = """{"user_info":{"auth":1,"status":"Active","exp_date":"0"}}""")
+                path.contains("action=get_live_streams") ->
+                    MockHttpResponse(body = """[{"stream_id":7,"name":"Live channel"}]""")
+                path.contains("action=get_vod_streams") || path.contains("action=get_series") ->
+                    MockHttpResponse(statusCode = 404, statusText = "Not Found", body = "Unsupported action")
+                else -> MockHttpResponse(body = "[]")
+            }
+        }
+        try {
+            val client = XtreamClient(OkHttpClient.Builder().readTimeout(5, TimeUnit.SECONDS).build())
+            val result = client.syncAll(
+                73L,
+                "http://127.0.0.1:${socket.localPort}",
+                "user/name",
+                "p#ass"
+            )
+            val stream = result.channels.single().streamUrl
+            assertTrue(stream.contains("/user%2Fname/p%23ass/7.m3u8"))
+        } finally {
+            stop()
+        }
+    }
+
+    @Test
+    fun `xtream still rejects authorization errors on optional content endpoints`() = runBlocking {
+        val (socket, stop) = startMockHttpServer { _, path, _ ->
+            when {
+                path.contains("player_api.php") && !path.contains("action=") ->
+                    MockHttpResponse(body = """{"user_info":{"auth":1,"status":"Active","exp_date":"0"}}""")
+                path.contains("action=get_live_streams") ->
+                    MockHttpResponse(body = """[{"stream_id":7,"name":"Live channel"}]""")
+                path.contains("action=get_vod_streams") ->
+                    MockHttpResponse(statusCode = 403, statusText = "Forbidden", body = "Denied")
+                else -> MockHttpResponse(body = "[]")
+            }
+        }
+        try {
+            val client = XtreamClient(OkHttpClient.Builder().readTimeout(5, TimeUnit.SECONDS).build())
+            var thrown = false
+            try {
+                client.syncAll(72L, "http://127.0.0.1:${socket.localPort}", "user", "pass")
+            } catch (e: IllegalStateException) {
+                thrown = true
+                assertTrue(e.message.orEmpty().contains("403"))
+            }
+            assertTrue("HTTP 403 must not be treated as an unsupported optional action", thrown)
+        } finally {
+            stop()
+        }
+    }
+
+
+    @Test
+    fun `stalker loads every paginated vod page and keeps unique items`() = runBlocking {
+        val requestedPages = mutableListOf<Int>()
+        val requestedPaths = mutableListOf<String>()
+        val (socket, stop) = startMockHttpServer { _, path, _ ->
+            when {
+                path.contains("action=handshake") ->
+                    MockHttpResponse(body = """{"js":{"token":"page-token"}}""")
+                path.contains("action=get_profile") ->
+                    MockHttpResponse(body = """{"js":{"blocked":"0"}}""")
+                path.contains("action=get_genres") ->
+                    MockHttpResponse(body = """{"js":[]}""")
+                path.contains("action=get_all_channels") ->
+                    MockHttpResponse(body = """{"js":{"data":[{"id":"live-1","name":"Live test","cmd":"http://stream.test/live"}]}}""")
+                path.contains("type=series") ->
+                    MockHttpResponse(body = """{"js":{"data":[]}}""")
+                path.contains("action=get_ordered_list") -> {
+                    requestedPaths += path
+                    val page = Regex("[?&]p=(\\d+)").find(path)?.groupValues?.get(1)?.toInt() ?: 1
+                    requestedPages += page
+                    when (page) {
+                        1 -> MockHttpResponse(body = """{"js":{"total_items":"3","max_page_items":"2","data":[{"id":"movie-1","name":"Film 1","cmd":"ffmpeg http://stream.test/1"},{"id":"movie-2","name":"Film 2","cmd":"ffmpeg http://stream.test/2"}]}}""")
+                        2 -> MockHttpResponse(body = """{"js":{"total_items":"3","max_page_items":"2","data":[{"id":"movie-3","name":"Film 3","cmd":"ffmpeg http://stream.test/3"}]}}""")
+                        else -> MockHttpResponse(body = """{"js":{"data":[]}}""")
+                    }
+                }
+                else -> MockHttpResponse(body = """{}""")
+            }
+        }
+        try {
+            val client = StalkerClient(OkHttpClient.Builder().readTimeout(5, TimeUnit.SECONDS).build())
+            val result = client.syncPortal(91L, "http://127.0.0.1:${socket.localPort}/c/", "00:1A:79:AA:BB:CC")
+            assertEquals(listOf(1, 2, 3), requestedPages)
+            assertTrue("Stalker /c/ portal prefix must be preserved", requestedPaths.all { it.startsWith("/c/portal.php?") })
+            assertEquals(3, result.vodItems.size)
+            assertEquals(listOf("movie-1", "movie-2", "movie-3"), result.vodItems.map { it.externalId })
+            assertTrue(result.vodItems.all { it.subscriptionId == 91L })
+        } finally {
+            stop()
+        }
+    }
+
+
+    @Test
+    fun `stalker loads all pages of every series season`() = runBlocking {
+        val requestedEpisodePages = mutableListOf<Int>()
+        val (socket, stop) = startMockHttpServer { _, path, _ ->
+            when {
+                path.contains("action=handshake") ->
+                    MockHttpResponse(body = """{"js":{"token":"series-token"}}""")
+                path.contains("action=get_profile") ->
+                    MockHttpResponse(body = """{"js":{"blocked":"0"}}""")
+                path.contains("action=get_ordered_list") && path.contains("movie_id=series-2") && !path.contains("season_id=") ->
+                    MockHttpResponse(body = """{"js":{"data":[{"id":"season-2","season_number":"2","is_season":"1","cmd":""}]}}""")
+                path.contains("action=get_ordered_list") && path.contains("season_id=season-2") -> {
+                    val page = Regex("[?&]p=(\\d+)").find(path)?.groupValues?.get(1)?.toInt() ?: 1
+                    requestedEpisodePages += page
+                    when (page) {
+                        1 -> MockHttpResponse(body = """{"js":{"total_items":"3","max_page_items":"2","data":[{"id":"ep-1","series_number":"1","name":"Episode 1","cmd":"/vod/1.mkv"},{"id":"ep-2","series_number":"2","name":"Episode 2","cmd":"/vod/2.mkv"}]}}""")
+                        2 -> MockHttpResponse(body = """{"js":{"total_items":"3","max_page_items":"2","data":[{"id":"ep-3","series_number":"3","name":"Episode 3","cmd":"/vod/3.mkv"}]}}""")
+                        else -> MockHttpResponse(body = """{"js":{"data":[]}}""")
+                    }
+                }
+                else -> MockHttpResponse(body = """{}""")
+            }
+        }
+        try {
+            val client = StalkerClient(OkHttpClient.Builder().readTimeout(5, TimeUnit.SECONDS).build())
+            val episodes = client.fetchSeriesEpisodes(
+                92L,
+                "http://127.0.0.1:${socket.localPort}/c/",
+                "00:1A:79:AA:BB:CC",
+                "series-2"
+            )
+            assertEquals(listOf(1, 2, 3), requestedEpisodePages)
+            assertEquals(3, episodes.size)
+            assertEquals(listOf(1, 2, 3), episodes.map { it.episodeNumber })
+            assertTrue(episodes.all { it.seasonNumber == 2 && it.subscriptionId == 92L })
+            assertEquals("/vod/3.mkv", StalkerClient.decodeEpisodeCommandUrl(episodes.last().streamUrl))
+        } finally {
+            stop()
+        }
+    }
+
+
+    @Test
+    fun `xtream safely encodes series identifiers in episode requests`() = runBlocking {
+        var capturedPath = ""
+        val (socket, stop) = startMockHttpServer { _, path, _ ->
+            capturedPath = path
+            MockHttpResponse(
+                body = """{"episodes":{"1":[{"id":"episode-1","title":"Episode 1","container_extension":"mp4"}]}}"""
+            )
+        }
+        try {
+            val client = XtreamClient(OkHttpClient.Builder().readTimeout(5, TimeUnit.SECONDS).build())
+            val episodes = client.fetchSeriesEpisodes(
+                93L,
+                "http://127.0.0.1:${socket.localPort}",
+                "user",
+                "pass",
+                "series/42?x"
+            )
+            assertTrue("Series identifier must be URL encoded: $capturedPath", capturedPath.contains("series_id=series%2F42%3Fx", ignoreCase = true))
+            assertEquals(1, episodes.size)
+            assertEquals(93L, episodes.single().subscriptionId)
+        } finally {
+            stop()
+        }
+    }
+
+
+
+
+    @Test
+    fun `stalker loads every paginated live channel page`() = runBlocking {
+        val requestedPages = mutableListOf<Int>()
+        val (socket, stop) = startMockHttpServer { _, path, _ ->
+            when {
+                path.contains("action=handshake") ->
+                    MockHttpResponse(body = """{"js":{"token":"live-page-token"}}""")
+                path.contains("action=get_profile") ->
+                    MockHttpResponse(body = """{"js":{"blocked":"0"}}""")
+                path.contains("action=get_genres") ->
+                    MockHttpResponse(body = """{"js":[]}""")
+                path.contains("action=get_all_channels") -> {
+                    val page = Regex("[?&]p=(\\d+)").find(path)?.groupValues?.get(1)?.toInt() ?: 1
+                    requestedPages += page
+                    when (page) {
+                        1 -> MockHttpResponse(body = """{"js":{"total_items":"3","max_page_items":"2","data":[{"id":"live-1","name":"Channel 1","cmd":"http://stream.test/1"},{"id":"live-2","name":"Channel 2","cmd":"http://stream.test/2"}]}}""")
+                        2 -> MockHttpResponse(body = """{"js":{"total_items":"3","max_page_items":"2","data":[{"id":"live-3","name":"Channel 3","cmd":"http://stream.test/3"}]}}""")
+                        else -> MockHttpResponse(body = """{"js":{"data":[]}}""")
+                    }
+                }
+                path.contains("action=get_ordered_list") ->
+                    MockHttpResponse(body = """{"js":{"data":[]}}""")
+                else -> MockHttpResponse(body = """{}""")
+            }
+        }
+        try {
+            val client = StalkerClient(OkHttpClient.Builder().readTimeout(5, TimeUnit.SECONDS).build())
+            val result = client.syncPortal(94L, "http://127.0.0.1:${socket.localPort}/c/", "00:1A:79:AA:BB:CC")
+            assertEquals(listOf(1, 2, 3), requestedPages)
+            assertEquals(3, result.channels.size)
+            assertEquals(listOf("live-1", "live-2", "live-3"), result.channels.map { it.externalId })
+            assertTrue(result.channels.all { it.subscriptionId == 94L })
+        } finally {
+            stop()
+        }
+    }
+
+
+
+    @Test
+    fun `m3u streaming brand group does not turn movie files into series`() {
+        val playlist = """
+            #EXTM3U
+            #EXTINF:-1 group-title="Netflix",A Netflix Film
+            https://cdn.example/netflix-film.mp4?token=abc
+            #EXTINF:-1 group-title="Netflix",A Show S02E03
+            https://cdn.example/series/show/episode.mkv
+        """.trimIndent()
+        val result = M3uParser.parse(
+            content = playlist,
+            subscriptionId = 79L,
+            directStreamUrl = "https://panel.example/playlist.m3u"
+        )
+        assertEquals(0, result.channels.size)
+        assertEquals(2, result.vodItems.size)
+        assertEquals(VodType.MOVIE, result.vodItems[0].mediaType)
+        assertEquals(VodType.SERIES, result.vodItems[1].mediaType)
+    }
+
+
+
+    @Test
+    fun `m3u direct binary media is accepted without parsing its full body`() = runBlocking {
+        val (socket, stop) = startMockHttpServer { _, _, _ ->
+            MockHttpResponse(
+                contentType = "video/mp4",
+                body = "binary-media-placeholder"
+            )
+        }
+        try {
+            val url = "http://127.0.0.1:${socket.localPort}/movie.mp4"
+            val result = M3uClient(OkHttpClient()).fetchAndParse(95L, url, "Direct video")
+            assertEquals(1, result.channels.size)
+            assertEquals(url, result.channels.single().streamUrl)
+            assertTrue(result.vodItems.isEmpty())
+        } finally {
+            stop()
+        }
+    }
+
+    @Test
+    fun `stalker resolves ffmpeg prefixed direct stream without portal request`() = runBlocking {
+        val client = StalkerClient(OkHttpClient())
+        val resolved = client.createPlayableLink(
+            portalUrl = "http://127.0.0.1:1/c/",
+            macAddress = "00:1A:79:AA:BB:CC",
+            cmd = "ffmpeg http://cdn.example/live/channel.m3u8",
+            isVod = false
+        )
+        assertEquals("http://cdn.example/live/channel.m3u8", resolved)
+    }
+
+
+    @Test
+    fun `stalker stops when portal repeats final page without pagination metadata`() = runBlocking {
+        val livePages = mutableListOf<Int>()
+        val vodPages = mutableListOf<Int>()
+        val (socket, stop) = startMockHttpServer { _, path, _ ->
+            when {
+                path.contains("action=handshake") ->
+                    MockHttpResponse(body = """{"js":{"token":"no-meta-token"}}""")
+                path.contains("action=get_profile") ->
+                    MockHttpResponse(body = """{"js":{"blocked":"0"}}""")
+                path.contains("action=get_genres") ->
+                    MockHttpResponse(body = """{"js":[]}""")
+                path.contains("action=get_all_channels") -> {
+                    val page = Regex("[?&]p=(\\d+)").find(path)?.groupValues?.get(1)?.toInt() ?: 1
+                    livePages += page
+                    if (page == 1) MockHttpResponse(body = """{"js":{"data":[{"id":"l1","name":"Live 1","cmd":"http://stream.test/1"},{"id":"l2","name":"Live 2","cmd":"http://stream.test/2"}]}}""")
+                    else MockHttpResponse(body = """{"js":{"data":[{"id":"l3","name":"Live 3","cmd":"http://stream.test/3"}]}}""")
+                }
+                path.contains("type=series") ->
+                    MockHttpResponse(body = """{"js":{"data":[]}}""")
+                path.contains("action=get_ordered_list") -> {
+                    val page = Regex("[?&]p=(\\d+)").find(path)?.groupValues?.get(1)?.toInt() ?: 1
+                    vodPages += page
+                    if (page == 1) MockHttpResponse(body = """{"js":{"data":[{"id":"v1","name":"Film 1","cmd":"http://stream.test/v1"},{"id":"v2","name":"Film 2","cmd":"http://stream.test/v2"}]}}""")
+                    else MockHttpResponse(body = """{"js":{"data":[{"id":"v3","name":"Film 3","cmd":"http://stream.test/v3"}]}}""")
+                }
+                else -> MockHttpResponse(body = """{}""")
+            }
+        }
+        try {
+            val client = StalkerClient(OkHttpClient.Builder().readTimeout(5, TimeUnit.SECONDS).build())
+            val result = client.syncPortal(96L, "http://127.0.0.1:${socket.localPort}/c/", "00:1A:79:AA:BB:CC")
+            assertEquals(listOf(1, 2, 3), livePages)
+            assertEquals(listOf(1, 2, 3), vodPages)
+            assertEquals(3, result.channels.size)
+            assertEquals(3, result.vodItems.size)
+        } finally {
+            stop()
+        }
+    }
+
+
+    @Test
+    fun `stalker imports catalogs beyond one hundred pages without a fixed ceiling`() = runBlocking {
+        val livePages = AtomicInteger(0)
+        val vodPages = AtomicInteger(0)
+        val (socket, stop) = startMockHttpServer { _, requestPath, _ ->
+            when {
+                requestPath.contains("action=handshake") ->
+                    MockHttpResponse(body = """{"js":{"token":"large-catalog-token"}}""")
+                requestPath.contains("action=get_profile") ->
+                    MockHttpResponse(body = """{"js":{"blocked":"0"}}""")
+                requestPath.contains("action=get_genres") ->
+                    MockHttpResponse(body = """{"js":[]}""")
+                requestPath.contains("action=get_all_channels") -> {
+                    val page = Regex("[?&]p=(\\d+)").find(requestPath)?.groupValues?.get(1)?.toInt() ?: 1
+                    livePages.incrementAndGet()
+                    val data = if (page <= 101) """[{"id":"live-$page","name":"Live $page","cmd":"http://stream.test/$page"}]""" else "[]"
+                    MockHttpResponse(body = """{"js":{"total_items":101,"max_page_items":1,"data":$data}}""")
+                }
+                requestPath.contains("type=series") ->
+                    MockHttpResponse(body = """{"js":{"data":[]}}""")
+                requestPath.contains("action=get_ordered_list") -> {
+                    val page = Regex("[?&]p=(\\d+)").find(requestPath)?.groupValues?.get(1)?.toInt() ?: 1
+                    vodPages.incrementAndGet()
+                    val data = if (page <= 101) """[{"id":"vod-$page","name":"Film $page","cmd":"http://stream.test/vod-$page"}]""" else "[]"
+                    MockHttpResponse(body = """{"js":{"total_items":101,"max_page_items":1,"data":$data}}""")
+                }
+                else -> MockHttpResponse(body = """{}""")
+            }
+        }
+        try {
+            val client = StalkerClient(OkHttpClient.Builder().readTimeout(5, TimeUnit.SECONDS).build())
+            val result = client.syncPortal(97L, "http://127.0.0.1:${socket.localPort}/c/", "00:1A:79:AA:BB:CC")
+            assertEquals(101, result.channels.size)
+            assertEquals(101, result.vodItems.size)
+            // 101 non-empty pages plus one empty page to confirm the real end.
+            assertEquals(102, livePages.get())
+            assertEquals(102, vodPages.get())
+        } finally {
+            stop()
+        }
+    }
+
+
+    @Test
+    fun `m3u parser handles large vod playlists without quadratic featured scans or fixed caps`() {
+        val itemCount = 12_000
+        val playlist = buildString {
+            appendLine("#EXTM3U")
+            repeat(itemCount) { index ->
+                appendLine("#EXTINF:-1 group-title=\"Films\",Film $index")
+                appendLine("https://cdn.example/movie/$index.mp4?token=$index")
+            }
+        }
+
+        val result = M3uParser.parse(
+            content = playlist,
+            subscriptionId = 120L,
+            directStreamUrl = "https://panel.example/playlist.m3u"
+        )
+
+        assertEquals(itemCount, result.vodItems.size)
+        assertTrue(result.channels.isEmpty())
+        assertEquals(6, result.vodItems.count { it.isFeatured })
+        assertTrue(result.vodItems.all { it.mediaType == VodType.MOVIE })
+    }
+
+
+    @Test
+    fun `stalker stops when a page has only previously seen ids with changed metadata`() = runBlocking {
+        val requestedPages = mutableListOf<Int>()
+        val (socket, stop) = startMockHttpServer { _, path, _ ->
+            when {
+                path.contains("action=handshake") ->
+                    MockHttpResponse(body = """{"js":{"token":"changed-page-token"}}""")
+                path.contains("action=get_profile") ->
+                    MockHttpResponse(body = """{"js":{"blocked":"0"}}""")
+                path.contains("action=get_genres") ->
+                    MockHttpResponse(body = """{"js":[]}""")
+                path.contains("action=get_all_channels") ->
+                    MockHttpResponse(body = """{"js":{"data":[]}}""")
+                path.contains("type=series") ->
+                    MockHttpResponse(body = """{"js":{"data":[]}}""")
+                path.contains("action=get_ordered_list") -> {
+                    val page = Regex("[?&]p=(\\d+)").find(path)?.groupValues?.get(1)?.toInt() ?: 1
+                    requestedPages += page
+                    when (page) {
+                        1 -> MockHttpResponse(body = """{"js":{"data":[{"id":"same-id","name":"Film original","cmd":"http://stream.test/1"}]}}""")
+                        else -> MockHttpResponse(body = """{"js":{"data":[{"id":"same-id","name":"Film metadata changed","cmd":"http://stream.test/1"}]}}""")
+                    }
+                }
+                else -> MockHttpResponse(body = """{}""")
+            }
+        }
+        try {
+            val client = StalkerClient(OkHttpClient.Builder().readTimeout(5, TimeUnit.SECONDS).build())
+            val result = client.syncPortal(98L, "http://127.0.0.1:${socket.localPort}/c/", "00:1A:79:AA:BB:CC")
+            assertEquals(listOf(1, 2), requestedPages)
+            assertEquals(1, result.vodItems.size)
+            assertEquals("Film original", result.vodItems.single().title)
+        } finally {
+            stop()
+        }
+    }
+
 }

@@ -15,6 +15,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.security.MessageDigest
 
+private const val DEFAULT_UPDATE_FEED_URL = "https://api.github.com/repos/rokhoualin-cyber/LILI-STUDIO/releases/latest"
+private const val LEGACY_UPDATE_FEED_URL = "https://api.github.com/repos/rokhoualin/LILI8K/releases/latest"
+
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "lili8k_settings")
 
 data class UserSettings(
@@ -38,7 +41,7 @@ data class UserSettings(
     val prayerAlertsEnabled: Boolean = false,
     // Auto-update settings
     val autoCheckUpdates: Boolean = true,
-    val updateFeedUrl: String = "https://api.github.com/repos/rokhoualin/LILI8K/releases/latest"
+    val updateFeedUrl: String = DEFAULT_UPDATE_FEED_URL
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -66,6 +69,10 @@ class UserPreferencesRepository(private val context: Context) {
 
     val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { prefs ->
         val pinHash = prefs[Keys.PARENTAL_PIN_HASH].orEmpty()
+        // Existing installations may still have the former LILI8K feed saved.
+        val savedUpdateFeedUrl = prefs[Keys.UPDATE_FEED_URL]
+            ?.takeUnless { it == LEGACY_UPDATE_FEED_URL }
+            ?: DEFAULT_UPDATE_FEED_URL
         val bufferName = prefs[Keys.BUFFER_PROFILE] ?: BufferProfile.BALANCED.name
         val buffer = runCatching { BufferProfile.valueOf(bufferName) }
             .getOrDefault(BufferProfile.BALANCED)
@@ -95,7 +102,7 @@ class UserPreferencesRepository(private val context: Context) {
             ramadanSuhoorAlertEnabled = prefs[Keys.RAMADAN_SUHOOR_ALERT] ?: true,
             prayerAlertsEnabled = prefs[Keys.PRAYER_ALERTS] ?: false,
             autoCheckUpdates = prefs[Keys.AUTO_CHECK_UPDATES] ?: true,
-            updateFeedUrl = prefs[Keys.UPDATE_FEED_URL] ?: "https://api.github.com/repos/rokhoualin/LILI8K/releases/latest"
+            updateFeedUrl = savedUpdateFeedUrl
         )
     }
 
@@ -178,7 +185,7 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setUpdateFeedUrl(url: String) {
         context.dataStore.edit { prefs ->
-            prefs[Keys.UPDATE_FEED_URL] = url.ifBlank { "https://api.github.com/repos/rokhoualin/LILI8K/releases/latest" }
+            prefs[Keys.UPDATE_FEED_URL] = url.ifBlank { DEFAULT_UPDATE_FEED_URL }
         }
     }
 

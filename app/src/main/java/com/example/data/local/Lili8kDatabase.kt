@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
 import androidx.room.TypeConverter
+import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.room.TypeConverters
 import com.example.data.model.ChannelSection
 import com.example.data.model.SubscriptionType
@@ -15,7 +17,8 @@ class Lili8kConverters {
     fun fromSubscriptionType(value: SubscriptionType): String = value.name
 
     @TypeConverter
-    fun toSubscriptionType(value: String): SubscriptionType = SubscriptionType.valueOf(value)
+    fun toSubscriptionType(value: String): SubscriptionType =
+        runCatching { SubscriptionType.valueOf(value) }.getOrDefault(SubscriptionType.OTHER)
 
     @TypeConverter
     fun fromChannelSection(value: ChannelSection): String = value.name
@@ -39,7 +42,7 @@ class Lili8kConverters {
         FavoriteEntity::class,
         WatchHistoryEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 @TypeConverters(Lili8kConverters::class)
@@ -52,6 +55,17 @@ abstract class Lili8kDatabase : RoomDatabase() {
     abstract fun watchHistoryDao(): WatchHistoryDao
 
     companion object {
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_channels_subscriptionId_channelNumber_name ON channels(subscriptionId, channelNumber, name)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_channels_subscriptionId_section_channelNumber_name ON channels(subscriptionId, section, channelNumber, name)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_channels_subscriptionId_category_channelNumber_name ON channels(subscriptionId, category, channelNumber, name)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_vod_items_subscriptionId_isFeatured_id ON vod_items(subscriptionId, isFeatured, id)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_vod_items_subscriptionId_mediaType_isFeatured_id ON vod_items(subscriptionId, mediaType, isFeatured, id)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_episodes_subscriptionId_seriesExternalId_seasonNumber_episodeNumber ON episodes(subscriptionId, seriesExternalId, seasonNumber, episodeNumber)")
+            }
+        }
+
         @Volatile
         private var INSTANCE: Lili8kDatabase? = null
 
@@ -61,7 +75,7 @@ abstract class Lili8kDatabase : RoomDatabase() {
                     context.applicationContext,
                     Lili8kDatabase::class.java,
                     "lili8k_iptv.db"
-                ).build()
+                ).addMigrations(MIGRATION_1_2).build()
                     .also { INSTANCE = it }
             }
         }
