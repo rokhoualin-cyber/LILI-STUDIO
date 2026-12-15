@@ -328,7 +328,7 @@ class StalkerClient(private val httpClient: OkHttpClient) {
 
     private suspend fun fetchGenres(endpoint: String, mac: String, token: String): Map<String, String> {
         val url = "$endpoint?type=itv&action=get_genres&JsHttpRequest=1-xml"
-        val obj = callStalkerStrict(url, mac, token, contextLabel = "des catégories Stalker", maxAttempts = 1)
+        val obj = callStalkerStrict(url, mac, token, contextLabel = "des catégories Stalker")
         val arr = obj["js"] as? JsonArray ?: return emptyMap()
         return arr.mapNotNull { elem ->
             val g = elem as? JsonObject ?: return@mapNotNull null
