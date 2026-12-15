@@ -520,7 +520,7 @@ class StalkerClient(private val httpClient: OkHttpClient) {
             page++
         }
 
-        return allItems.values.mapIndexed { idx, item ->
+        return allItems.values.mapIndexedNotNull { idx, item ->
             val id = item.str("id").orEmpty()
             val title = item.str("name").orEmpty().ifBlank { "Film $id" }
             val cmd = item.str("cmd").orEmpty()
