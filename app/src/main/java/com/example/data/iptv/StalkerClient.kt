@@ -72,9 +72,16 @@ class StalkerClient(private val httpClient: OkHttpClient) {
 
         val genreMap = try {
             fetchGenres(endpoint, mac, token)
-        } catch (t: Throwable) {
-            if (t is kotlinx.coroutines.CancellationException) throw t
-            emptyMap()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: IllegalStateException) {
+            // Some portals genuinely do not implement get_genres. Only that
+            // explicit 404 is optional; never hide rate limits or server failures.
+            if (error.message.orEmpty().contains("HTTP 404", ignoreCase = true)) {
+                emptyMap()
+            } else {
+                throw error
+            }
         }
         val channels = fetchAllChannels(subscriptionId, endpoint, mac, token, genreMap)
         val movies = fetchVodList(subscriptionId, endpoint, mac, token)
