@@ -77,7 +77,11 @@ class StalkerClient(private val httpClient: OkHttpClient) {
             emptyMap()
         }
         val channels = fetchAllChannels(subscriptionId, endpoint, mac, token, genreMap)
-        val vod = fetchVodList(subscriptionId, endpoint, mac, token)
+        val movies = fetchVodList(subscriptionId, endpoint, mac, token)
+        // Ministra exposes TV series through a separate "type=series" API.
+        // Do not rely on optional is_series markers in the movie/VOD response.
+        val series = fetchSeriesList(subscriptionId, endpoint, mac, token)
+        val vod = (movies + series).distinctBy { "${it.externalId}:${it.mediaType}" }
         if (channels.isEmpty() && vod.isEmpty()) {
             error("Le portail Stalker est authentifié, mais n'a renvoyé aucune chaîne ni aucun contenu VOD. Synchronisation non validée.")
         }
@@ -169,7 +173,7 @@ class StalkerClient(private val httpClient: OkHttpClient) {
             )
         }
 
-        val seriesQuery = "$endpoint?type=vod&action=get_ordered_list&movie_id=${URLEncoder.encode(seriesExternalId, "UTF-8")}"
+        val seriesQuery = "$endpoint?type=series&action=get_ordered_list&movie_id=${URLEncoder.encode(seriesExternalId, "UTF-8")}&season_id=0&episode_id=0"
         val seriesItems = fetchPagedStalkerData(
             baseUrl = seriesQuery,
             mac = mac,
@@ -374,6 +378,108 @@ class StalkerClient(private val httpClient: OkHttpClient) {
         }
     }
 
+    private suspend fun fetchSeriesList(
+        subscriptionId: Long,
+        endpoint: String,
+        mac: String,
+        token: String
+    ): List<VodItemEntity> {
+        // Most Ministra/Stalker portals publish series categories separately.
+        // If category discovery is unsupported, try the unfiltered series list.
+        val categories = try {
+            val response = callStalkerStrict(
+                "$endpoint?type=series&action=get_categories&JsHttpRequest=1-xml",
+                mac,
+                token,
+                contextLabel = "des catégories de séries Stalker",
+                maxAttempts = 1
+            )
+            val js = response["js"]
+            val rows = when (js) {
+                is JsonArray -> js
+                is JsonObject -> js["data"] as? JsonArray
+                else -> null
+            }.orEmpty()
+            rows.mapNotNull { element ->
+                val category = element as? JsonObject ?: return@mapNotNull null
+                val id = category.str("id")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val title = category.str("title").orEmpty().ifBlank { "Stalker Séries" }
+                id to title
+            }
+        } catch (t: Throwable) {
+            if (t is kotlinx.coroutines.CancellationException) throw t
+            emptyList()
+        }
+
+        val rowsById = linkedMapOf<String, JsonObject>()
+        if (categories.isNotEmpty()) {
+            for ((categoryId, _) in categories) {
+                val rows = try {
+                    fetchPagedStalkerData(
+                        baseUrl = "$endpoint?type=series&action=get_ordered_list&category=${URLEncoder.encode(categoryId, "UTF-8")}",
+                        mac = mac,
+                        token = token,
+                        contextLabel = "des séries Stalker (catégorie $categoryId)"
+                    )
+                } catch (t: Throwable) {
+                    if (t is kotlinx.coroutines.CancellationException) throw t
+                    emptyList()
+                }
+                rows.forEach { element ->
+                    val item = element as? JsonObject ?: return@forEach
+                    val id = item.str("id")?.takeIf { it.isNotBlank() } ?: return@forEach
+                    rowsById.putIfAbsent(id, item)
+                }
+            }
+        }
+
+        if (rowsById.isEmpty()) {
+            val rows = try {
+                fetchPagedStalkerData(
+                    baseUrl = "$endpoint?type=series&action=get_ordered_list",
+                    mac = mac,
+                    token = token,
+                    contextLabel = "de la liste des séries Stalker"
+                )
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                emptyList()
+            }
+            rows.forEach { element ->
+                val item = element as? JsonObject ?: return@forEach
+                val id = item.str("id")?.takeIf { it.isNotBlank() } ?: return@forEach
+                rowsById.putIfAbsent(id, item)
+            }
+        }
+
+        val categoryNames = categories.toMap()
+        return rowsById.values.mapIndexed { index, item ->
+            val id = item.str("id").orEmpty()
+            val title = item.str("name").orEmpty().ifBlank { "Série $id" }
+            val poster = item.str("screenshot_uri").orEmpty()
+            val categoryId = item.str("category_id").orEmpty()
+            VodItemEntity(
+                subscriptionId = subscriptionId,
+                externalId = id,
+                mediaType = VodType.SERIES,
+                title = title,
+                category = categoryNames[categoryId] ?: "Stalker Séries",
+                posterUrl = poster,
+                backdropUrl = poster,
+                streamUrl = "",
+                year = item.str("year").orEmpty(),
+                duration = item.str("time").orEmpty(),
+                rating = item.str("rating_imdb").orEmpty(),
+                synopsis = item.str("description").orEmpty(),
+                director = item.str("director").orEmpty(),
+                cast = item.str("actors").orEmpty(),
+                isFeatured = index < 3,
+                qualityBadge = "Série",
+                stalkerCmd = item.str("cmd").orEmpty()
+            )
+        }
+    }
+
     private suspend fun fetchVodList(
         subscriptionId: Long,
         endpoint: String,
@@ -429,11 +535,12 @@ class StalkerClient(private val httpClient: OkHttpClient) {
             val isSeries = seriesMarkers.any {
                 it in setOf("1", "true", "yes", "series", "tvshow", "tv_show", "show")
             } || item["series_id"] != null
+            if (isSeries) return@mapIndexedNotNull null
 
             VodItemEntity(
                 subscriptionId = subscriptionId,
                 externalId = id,
-                mediaType = if (isSeries) VodType.SERIES else VodType.MOVIE,
+                mediaType = VodType.MOVIE,
                 title = title,
                 category = "Stalker VOD",
                 posterUrl = poster,
