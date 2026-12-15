@@ -223,8 +223,8 @@ class IptvRepository(
                     db.channelDao().deleteBySubscription(sub.id)
                     db.vodDao().deleteBySubscription(sub.id)
                     db.episodeDao().deleteBySubscription(sub.id)
-                    db.channelDao().insertAll(taggedChannels)
-                    db.vodDao().insertAll(taggedVod)
+                    insertChannelsInBatches(taggedChannels)
+                    insertVodInBatches(taggedVod)
                     db.subscriptionDao().update(updated)
                 }
                 return updated
@@ -248,8 +248,8 @@ class IptvRepository(
                     db.channelDao().deleteBySubscription(sub.id)
                     db.vodDao().deleteBySubscription(sub.id)
                     db.episodeDao().deleteBySubscription(sub.id)
-                    db.channelDao().insertAll(res.channels)
-                    db.vodDao().insertAll(res.vodItems)
+                    insertChannelsInBatches(res.channels)
+                    insertVodInBatches(res.vodItems)
                     db.subscriptionDao().update(updated)
                 }
                 return updated
@@ -289,13 +289,24 @@ class IptvRepository(
                     db.channelDao().deleteBySubscription(sub.id)
                     db.vodDao().deleteBySubscription(sub.id)
                     db.episodeDao().deleteBySubscription(sub.id)
-                    db.channelDao().insertAll(taggedChannels)
-                    db.vodDao().insertAll(taggedVod)
+                    insertChannelsInBatches(taggedChannels)
+                    insertVodInBatches(taggedVod)
                     db.subscriptionDao().update(updated)
                 }
                 return updated
             }
         }
+    }
+
+    // Split large catalogue writes into safe SQLite batches without imposing a
+    // maximum catalogue size. The surrounding Room transaction keeps replacement
+    // atomic: old rows are restored if any batch fails.
+    private suspend fun insertChannelsInBatches(items: List<ChannelEntity>) {
+        items.chunked(400).forEach { batch -> db.channelDao().insertAll(batch) }
+    }
+
+    private suspend fun insertVodInBatches(items: List<VodItemEntity>) {
+        items.chunked(400).forEach { batch -> db.vodDao().insertAll(batch) }
     }
 
     suspend fun loadPublicDemoCatalog(): SubscriptionEntity {
