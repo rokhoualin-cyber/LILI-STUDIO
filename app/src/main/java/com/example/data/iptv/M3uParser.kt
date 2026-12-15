@@ -41,7 +41,9 @@ object M3uParser {
         directStreamName: String? = null,
         directStreamUrl: String? = null
     ): M3uParseResult {
-        val cleanedContent = content.removePrefix("\uFEFF").trim()
+        // Avoid trim(), which would allocate another full-size String for very large
+        // playlists. Individual lines are trimmed by the parser below.
+        val cleanedContent = content.removePrefix("\uFEFF")
         // Handle direct .m3u8 media/master playlist (segments like #EXT-X-TARGETDURATION or variants #EXT-X-STREAM-INF)
         if (cleanedContent.contains("#EXT-X-TARGETDURATION") ||
             cleanedContent.contains("#EXT-X-STREAM-INF") ||
