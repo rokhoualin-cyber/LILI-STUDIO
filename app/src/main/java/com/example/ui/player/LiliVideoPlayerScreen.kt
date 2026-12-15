@@ -154,17 +154,23 @@ fun LiliVideoPlayerScreen(
         channelDrawerOpen = false
     }
 
-    // Lock sensor landscape cleanly while playing on phones if desired, restore on exit
+    // Keep the orientation lock for the screen lifetime, independent of player rebuilds.
     DisposableEffect(Unit) {
         val activity = context as? Activity
         val originalOrientation = activity?.requestedOrientation
         activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         onDispose {
-            onSaveProgress(exoPlayer.currentPosition, exoPlayer.duration.coerceAtLeast(0L))
-            exoPlayer.release()
             if (originalOrientation != null) {
                 activity.requestedOrientation = originalOrientation
             }
+        }
+    }
+
+    // Release the exact player instance whenever its configuration changes or the screen exits.
+    DisposableEffect(exoPlayer) {
+        onDispose {
+            onSaveProgress(exoPlayer.currentPosition, exoPlayer.duration.coerceAtLeast(0L))
+            exoPlayer.release()
         }
     }
 
