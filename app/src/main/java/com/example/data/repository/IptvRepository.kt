@@ -113,10 +113,23 @@ class IptvRepository(
                 db.subscriptionDao().setActive(synced.id)
                 db.subscriptionDao().getById(synced.id) ?: synced.copy(isActive = true)
             } catch (cancelled: CancellationException) {
+                // A cancelled first sync must not leave the newly-added empty
+                // subscription replacing a previously working active catalogue.
+                db.withTransaction {
+                    val pending = inserted.copy(
+                        isActive = previousActiveId == null,
+                        status = "Synchronisation interrompue"
+                    )
+                    db.subscriptionDao().update(pending)
+                    if (previousActiveId != null) {
+                        db.subscriptionDao().setActive(previousActiveId)
+                    }
+                }
                 throw cancelled
             } catch (t: Throwable) {
                 // A network/provider response failure is not proof that a subscription
-                // is expired. Keep the user's entry so it can be retried later.
+                // is expired. Keep the new entry for retry, but restore the previous
+                // active subscription so its already-synced catalogue stays visible.
                 if (isConfirmedExpired(t)) {
                     db.withTransaction {
                         db.channelDao().deleteBySubscription(newId)
@@ -129,16 +142,18 @@ class IptvRepository(
                     }
                     throw t
                 }
-                val pending = inserted.copy(
-                    isActive = false,
-                    status = "Connexion à vérifier"
-                )
-                db.subscriptionDao().update(pending)
-                val activePending = pending.copy(isActive = true)
-                db.subscriptionDao().update(activePending)
-                // Keep the subscription saved and active, but propagate the real
-                // sync error so the ViewModel can stop its loading state and show
-                // the provider/network failure instead of reporting false success.
+                db.withTransaction {
+                    val pending = inserted.copy(
+                        isActive = previousActiveId == null,
+                        status = "Connexion à vérifier"
+                    )
+                    db.subscriptionDao().update(pending)
+                    if (previousActiveId != null) {
+                        db.subscriptionDao().setActive(previousActiveId)
+                    }
+                }
+                // Preserve the new subscription for retry and surface the real
+                // provider/network error without displacing the previous catalogue.
                 throw t
             }
         }
