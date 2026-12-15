@@ -205,27 +205,21 @@ class IptvRepository(
                     username = sub.username,
                     password = sub.password
                 )
-                val taggedChannels = res.channels.map {
-                    if (it.subscriptionId == sub.id) it else it.copy(subscriptionId = sub.id)
-                }
-                val taggedVod = res.vodItems.map {
-                    if (it.subscriptionId == sub.id) it else it.copy(subscriptionId = sub.id)
-                }
                 val updated = sub.copy(
                     status = res.account.status,
                     expirationDate = res.account.expirationDate,
                     maxConnections = res.account.maxConnections,
                     lastSyncedAt = System.currentTimeMillis(),
-                    channelCount = taggedChannels.size,
-                    movieCount = taggedVod.count { it.mediaType == VodType.MOVIE },
-                    seriesCount = taggedVod.count { it.mediaType == VodType.SERIES }
+                    channelCount = res.channels.size,
+                    movieCount = res.vodItems.count { it.mediaType == VodType.MOVIE },
+                    seriesCount = res.vodItems.count { it.mediaType == VodType.SERIES }
                 )
                 db.withTransaction {
                     db.channelDao().deleteBySubscription(sub.id)
                     db.vodDao().deleteBySubscription(sub.id)
                     db.episodeDao().deleteBySubscription(sub.id)
-                    insertChannelsInBatches(taggedChannels)
-                    insertVodInBatches(taggedVod)
+                    insertChannelsInBatches(res.channels)
+                    insertVodInBatches(res.vodItems)
                     db.subscriptionDao().update(updated)
                 }
                 return updated
@@ -272,26 +266,20 @@ class IptvRepository(
                     portalUrl = sub.serverUrl,
                     macAddress = sub.macAddress
                 )
-                val taggedChannels = res.channels.map {
-                    if (it.subscriptionId == sub.id) it else it.copy(subscriptionId = sub.id)
-                }
-                val taggedVod = res.vodItems.map {
-                    if (it.subscriptionId == sub.id) it else it.copy(subscriptionId = sub.id)
-                }
                 val updated = sub.copy(
                     status = "Connecté (MAC)",
                     expirationDate = sub.expirationDate.ifBlank { "Sans expiration" },
                     lastSyncedAt = System.currentTimeMillis(),
-                    channelCount = taggedChannels.size,
-                    movieCount = taggedVod.count { it.mediaType == VodType.MOVIE },
-                    seriesCount = taggedVod.count { it.mediaType == VodType.SERIES }
+                    channelCount = res.channels.size,
+                    movieCount = res.vodItems.count { it.mediaType == VodType.MOVIE },
+                    seriesCount = res.vodItems.count { it.mediaType == VodType.SERIES }
                 )
                 db.withTransaction {
                     db.channelDao().deleteBySubscription(sub.id)
                     db.vodDao().deleteBySubscription(sub.id)
                     db.episodeDao().deleteBySubscription(sub.id)
-                    insertChannelsInBatches(taggedChannels)
-                    insertVodInBatches(taggedVod)
+                    insertChannelsInBatches(res.channels)
+                    insertVodInBatches(res.vodItems)
                     db.subscriptionDao().update(updated)
                 }
                 return updated
