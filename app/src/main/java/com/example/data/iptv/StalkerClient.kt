@@ -306,7 +306,7 @@ class StalkerClient(private val httpClient: OkHttpClient) {
     private suspend fun verifyProfileNonFatal(endpoint: String, mac: String, token: String) {
         val url = "$endpoint?type=stb&action=get_profile&hd=1&ver=ImageDescription%3A%200.2.18-r14-pub-250&num_banks=2&sn=0000000000000&stb_type=MAG250&client_type=STB&JsHttpRequest=1-xml"
         val profile = try {
-            callStalkerStrict(url, mac, token, contextLabel = "profil Stalker", maxAttempts = 1)
+            callStalkerStrict(url, mac, token, contextLabel = "profil Stalker")
         } catch (e: Exception) {
             // Some portals do not implement get_profile. Do not hide an explicit
             // authentication denial, a blocked account, or cancellation.
@@ -404,8 +404,7 @@ class StalkerClient(private val httpClient: OkHttpClient) {
                 "$endpoint?type=series&action=get_categories&JsHttpRequest=1-xml",
                 mac,
                 token,
-                contextLabel = "des catégories de séries Stalker",
-                maxAttempts = 1
+                contextLabel = "des catégories de séries Stalker"
             )
             val js = response["js"]
             val rows = when (js) {
