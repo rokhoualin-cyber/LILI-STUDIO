@@ -141,6 +141,8 @@ class Lili8kEndToEndVerificationTest {
                             """{"js":[{"id":"9","title":"Cinéma"}]}"""
                         path.contains("action=get_all_channels") ->
                             """{"js":{"data":[{"id":"11","name":"Canal+ 4K","cmd":"ffmpeg http://127.0.0.1:$port/live/cplus.m3u8","tv_genre_id":"9","number":"1"}]}}"""
+                        path.contains("type=series") ->
+                            """{"js":{"data":[]}}"""
                         path.contains("action=get_ordered_list") ->
                             """{"js":{"data":[{"id":"77","name":"Interstellar","cmd":"/media/77.mkv","is_series":"0","year":"2014"}]}}"""
                         path.contains("action=create_link") ->
