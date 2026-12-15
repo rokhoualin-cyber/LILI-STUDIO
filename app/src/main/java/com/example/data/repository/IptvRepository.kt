@@ -61,6 +61,7 @@ class IptvRepository(
     val subscriptions: Flow<List<SubscriptionEntity>> = db.subscriptionDao().observeAll()
     val activeSubscription: Flow<SubscriptionEntity?> = db.subscriptionDao().observeActive()
     val allChannels: Flow<List<ChannelEntity>> = db.channelDao().observeAll()
+    fun observeHomeChannelPreview(limit: Int): Flow<List<ChannelEntity>> = db.channelDao().observeHomePreview(limit)
     val allVod: Flow<List<VodItemEntity>> = db.vodDao().observeAll()
     val favorites: Flow<List<FavoriteEntity>> = db.favoriteDao().observeAll()
     val watchHistory: Flow<List<WatchHistoryEntity>> = db.watchHistoryDao().observeRecent()
