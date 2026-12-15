@@ -442,8 +442,12 @@ class XtreamClient(private val httpClient: OkHttpClient) {
         fetchCategoryMap(baseUrl, username, password, action)
     } catch (cancelled: CancellationException) {
         throw cancelled
-    } catch (_: Exception) {
-        emptyMap()
+    } catch (error: IllegalStateException) {
+        if (error.message.orEmpty().contains("HTTP 404", ignoreCase = true)) {
+            emptyMap()
+        } else {
+            throw error
+        }
     }
 
     private suspend fun fetchCategoryMap(
