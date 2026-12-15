@@ -243,11 +243,13 @@ class StalkerClient(private val httpClient: OkHttpClient) {
         contextLabel: String
     ): List<kotlinx.serialization.json.JsonElement> {
         val collected = mutableListOf<kotlinx.serialization.json.JsonElement>()
-        val seenIds = mutableSetOf<String>()
+        val seenItemKeys = mutableSetOf<String>()
+        val seenPageSignatures = mutableSetOf<String>()
         var page = 1
 
         // No fixed page ceiling or reliance on possibly inaccurate totals/page sizes.
-        // Stop only when the portal ends the list or repeats a page without new IDs.
+        // Portals sometimes omit IDs: use the serialized item as a stable fallback key.
+        // Stop only on an empty page or a page whose complete contents were already seen.
         while (true) {
             val response = callStalkerStrict(
                 "$baseUrl&p=$page&JsHttpRequest=1-xml",
@@ -256,24 +258,23 @@ class StalkerClient(private val httpClient: OkHttpClient) {
                 contextLabel = "$contextLabel (page $page)"
             )
             val js = response["js"]
-            val jsObject = js as? JsonObject
             val data = when (js) {
                 is JsonObject -> js["data"] as? JsonArray
                 is JsonArray -> js
                 else -> null
             } ?: error("Réponse Stalker invalide lors $contextLabel : liste absente (page $page).")
 
-            var added = 0
+            if (data.isEmpty()) break
+
+            val pageSignature = data.joinToString(separator = "|") { it.toString() }
+            if (!seenPageSignatures.add(pageSignature)) break
+
             for (item in data) {
                 val obj = item as? JsonObject
                 val id = obj?.str("id")?.takeIf { it.isNotBlank() }
-                if (id == null || seenIds.add(id)) {
-                    collected.add(item)
-                    if (id != null) added++
-                }
+                val identity = id?.let { "id:$it" } ?: "raw:" + item.toString()
+                if (seenItemKeys.add(identity)) collected.add(item)
             }
-
-            if (data.isEmpty() || added == 0) break
             page++
         }
 
