@@ -85,6 +85,26 @@ class IptvSubscriptionRepairTest {
     // -------------------------------------------------------------------------
 
     @Test
+    fun `m3u parser accepts large playlists without an artificial item ceiling`() {
+        val playlist = buildString {
+            append("#EXTM3U\n")
+            repeat(12_000) { index ->
+                append("#EXTINF:-1 tvg-id=\"channel-$index\" group-title=\"General\",Channel $index\n")
+                append("https://cdn.example.com/live/$index.m3u8\n")
+            }
+        }
+        val parsed = M3uParser.parse(
+            content = playlist,
+            subscriptionId = 900L,
+            directStreamUrl = "https://panel.example.com/playlist.m3u"
+        )
+        assertEquals(12_000, parsed.channels.size)
+        assertTrue(parsed.vodItems.isEmpty())
+        assertEquals("Channel 0", parsed.channels.first().name)
+        assertEquals("Channel 11999", parsed.channels.last().name)
+    }
+
+    @Test
     fun `m3u parser handles BOM, commas in titles, single quotes, VLC opts, EXTGRP isolation and relative URLs`() {
         val m3u = "\uFEFF" + """
             #EXTM3U
