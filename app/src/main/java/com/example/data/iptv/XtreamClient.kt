@@ -454,6 +454,11 @@ class XtreamClient(private val httpClient: OkHttpClient) {
             // Authentication failures and other non-optional errors must remain visible.
             throw error
         }
+    } catch (error: IllegalArgumentException) {
+        // Some portals return an account/status JSON object instead of a category
+        // array. Treat that malformed optional metadata as unavailable, not as a
+        // reason to discard otherwise valid live/VOD catalogues.
+        emptyMap()
     }
 
     private suspend fun fetchCategoryMap(
