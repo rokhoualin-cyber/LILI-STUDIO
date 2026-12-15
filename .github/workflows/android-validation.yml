@@ -16,7 +16,7 @@ permissions:
 # Push and pull_request events can target the same branch at once. Share one
 # concurrency group so duplicate builds do not compete for runner time or Maven.
 concurrency:
-  group: android-validation-${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  group: android-validation-${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
