@@ -41,14 +41,32 @@ object M3uParser {
         directStreamName: String? = null,
         directStreamUrl: String? = null
     ): M3uParseResult {
-        // Avoid trim(), which would allocate another full-size String for very large
-        // playlists. Individual lines are trimmed by the parser below.
         val cleanedContent = content.removePrefix("\uFEFF")
-        // Handle direct .m3u8 media/master playlist (segments like #EXT-X-TARGETDURATION or variants #EXT-X-STREAM-INF)
-        if (cleanedContent.contains("#EXT-X-TARGETDURATION") ||
+        val isHlsPlaylist = cleanedContent.contains("#EXT-X-TARGETDURATION") ||
             cleanedContent.contains("#EXT-X-STREAM-INF") ||
             cleanedContent.contains("#EXT-X-MEDIA-SEQUENCE")
-        ) {
+        return parseLines(
+            lines = cleanedContent.lineSequence(),
+            subscriptionId = subscriptionId,
+            directStreamName = directStreamName,
+            directStreamUrl = directStreamUrl,
+            isHlsPlaylist = isHlsPlaylist
+        )
+    }
+
+    /**
+     * Parses a playlist as a sequence of lines. Callers can feed a buffered network
+     * reader directly so the complete M3U document is never copied into one String.
+     */
+    fun parseLines(
+        lines: Sequence<String>,
+        subscriptionId: Long,
+        directStreamName: String? = null,
+        directStreamUrl: String? = null,
+        isHlsPlaylist: Boolean = false
+    ): M3uParseResult {
+        // Handle direct .m3u8 media/master playlists without materializing the body.
+        if (isHlsPlaylist) {
             if (!directStreamUrl.isNullOrBlank()) {
                 val single = ChannelEntity(
                     subscriptionId = subscriptionId,
@@ -65,7 +83,7 @@ object M3uParser {
         }
 
         val baseHttpUrl = directStreamUrl?.let { it.toHttpUrlOrNull() }
-        val lines = cleanedContent.lineSequence().map { it.removePrefix("\uFEFF").trim() }
+        val normalizedLines = lines.map { it.removePrefix("\uFEFF").trim() }
         val channels = mutableListOf<ChannelEntity>()
         val vodItems = mutableListOf<VodItemEntity>()
 
@@ -81,7 +99,7 @@ object M3uParser {
         var pendingChannelNumber: Int? = null
         var channelIdx = 1
 
-        for (line in lines) {
+        for (line in normalizedLines) {
             if (line.isEmpty()) continue
             if (line.startsWith("#EXTM3U", ignoreCase = true)) continue
 
