@@ -442,8 +442,12 @@ class XtreamClient(private val httpClient: OkHttpClient) {
         fetchCategoryMap(baseUrl, username, password, action)
     } catch (cancelled: CancellationException) {
         throw cancelled
-    } catch (_: Exception) {
-        emptyMap()
+    } catch (error: IllegalStateException) {
+        if (error.message.orEmpty().contains("HTTP 404", ignoreCase = true)) {
+            emptyMap()
+        } else {
+            throw error
+        }
     }
 
     private suspend fun fetchCategoryMap(
@@ -454,8 +458,7 @@ class XtreamClient(private val httpClient: OkHttpClient) {
     ): Map<String, String> {
         val response = executeGetStrict(
             url = buildApiUrl(baseUrl, username, password, action),
-            contextLabel = "catégories $action",
-            maxAttempts = 1
+            contextLabel = "catégories $action"
         )
         val arr = json.parseToJsonElement(response.body).jsonArray
         return arr.mapNotNull { elem ->
@@ -535,12 +538,13 @@ class XtreamClient(private val httpClient: OkHttpClient) {
 
     private suspend fun executeGetStrict(
         url: String,
-        contextLabel: String,
-        maxAttempts: Int = 3
+        contextLabel: String
     ): HttpResponsePayload {
         var lastIo: IOException? = null
         var lastHttpCode: Int? = null
-        for (attempt in 1..maxAttempts) {
+        var retryAfterMillis: Long? = null
+        var attempt = 1
+        while (true) {
             try {
                 val request = Request.Builder()
                     .url(url)
@@ -553,7 +557,8 @@ class XtreamClient(private val httpClient: OkHttpClient) {
                         return HttpResponsePayload(body = bodyStr, finalUrl = response.request.url)
                     }
                     lastHttpCode = code
-                    if (code in RETRYABLE_HTTP_CODES && attempt < maxAttempts) {
+                    retryAfterMillis = responseRetryDelayMillis(response.header("Retry-After"))
+                    if (code in RETRYABLE_HTTP_CODES) {
                         // Fall through to retry delay
                     } else {
                         val detail = when (code) {
@@ -567,9 +572,8 @@ class XtreamClient(private val httpClient: OkHttpClient) {
             } catch (io: IOException) {
                 lastIo = io
             }
-            if (attempt < maxAttempts) {
-                delay(400L * attempt)
-            }
+            delay(retryAfterMillis ?: (1000L * attempt).coerceAtMost(30_000L))
+            attempt++
         }
         if (lastHttpCode != null) {
             error("Erreur serveur Xtream lors $contextLabel (HTTP $lastHttpCode).")
@@ -579,6 +583,9 @@ class XtreamClient(private val httpClient: OkHttpClient) {
             lastIo
         )
     }
+
+    private fun responseRetryDelayMillis(header: String?): Long? =
+        header?.trim()?.toLongOrNull()?.let { seconds -> (seconds * 1_000L).coerceIn(1_000L, 120_000L) }
 
     private fun deriveBaseUrlFromFinalUrl(finalUrl: HttpUrl, fallback: String): String {
         val raw = finalUrl.newBuilder().query(null).fragment(null).build().toString().trimEnd('/')
