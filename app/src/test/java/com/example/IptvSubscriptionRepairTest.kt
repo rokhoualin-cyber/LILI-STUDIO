@@ -380,6 +380,10 @@ class IptvSubscriptionRepairTest {
                     MockHttpResponse(body = """{"episodes":{"2":[{"id":"901","episode_num":3,"title":"Chapitre 3","container_extension":"mkv","info":{"duration":"52m"}}]}}""")
                 path.contains("action=get_series") ->
                     MockHttpResponse(body = """[{"series_id":88,"name":"Série Redirect"}]""")
+                path.contains("action=get_live_categories") ||
+                    path.contains("action=get_vod_categories") ||
+                    path.contains("action=get_series_categories") ->
+                    MockHttpResponse(body = "[]")
                 else ->
                     MockHttpResponse(body = """{"user_info":{"auth":1,"status":"Active","exp_date":"0","allowed_output_formats":["ts"]}}""")
             }
