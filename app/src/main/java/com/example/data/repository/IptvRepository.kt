@@ -68,8 +68,14 @@ class IptvRepository(
     fun observeChannelsBySection(section: ChannelSection): Flow<List<ChannelEntity>> =
         db.channelDao().observeBySection(section)
 
+    fun observeChannelCountBySection(section: ChannelSection): Flow<Int> =
+        db.channelDao().observeCountBySection(section)
+
     fun observeVodByType(type: VodType): Flow<List<VodItemEntity>> =
         db.vodDao().observeByType(type)
+
+    fun observeVodPreviewByType(type: VodType, limit: Int): Flow<List<VodItemEntity>> =
+        db.vodDao().observePreviewByType(type, limit)
 
     fun observeIsFavorite(itemKey: String): Flow<Boolean> =
         db.favoriteDao().observeIsFavorite(itemKey)
