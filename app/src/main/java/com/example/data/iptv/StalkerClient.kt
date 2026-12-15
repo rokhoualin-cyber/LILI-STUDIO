@@ -72,9 +72,21 @@ class StalkerClient(private val httpClient: OkHttpClient) {
 
         val genreMap = try {
             fetchGenres(endpoint, mac, token)
-        } catch (t: Throwable) {
-            if (t is kotlinx.coroutines.CancellationException) throw t
-            emptyMap()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: IllegalStateException) {
+            // Some portals genuinely do not implement get_genres. Only that
+            // explicit 404 is optional; never hide rate limits or server failures.
+            val message = error.message.orEmpty()
+            if (message.contains("HTTP 404", ignoreCase = true) ||
+                Regex("""\\bHTTP 5\\d{2}\\b""").containsMatchIn(message)
+            ) {
+                // Category metadata is optional when a portal endpoint is absent
+                // or its server is failing; rate limits are retried in callStalkerStrict.
+                emptyMap()
+            } else {
+                throw error
+            }
         }
         val channels = fetchAllChannels(subscriptionId, endpoint, mac, token, genreMap)
         val movies = fetchVodList(subscriptionId, endpoint, mac, token)
@@ -306,7 +318,7 @@ class StalkerClient(private val httpClient: OkHttpClient) {
     private suspend fun verifyProfileNonFatal(endpoint: String, mac: String, token: String) {
         val url = "$endpoint?type=stb&action=get_profile&hd=1&ver=ImageDescription%3A%200.2.18-r14-pub-250&num_banks=2&sn=0000000000000&stb_type=MAG250&client_type=STB&JsHttpRequest=1-xml"
         val profile = try {
-            callStalkerStrict(url, mac, token, contextLabel = "profil Stalker", maxAttempts = 1)
+            callStalkerStrict(url, mac, token, contextLabel = "profil Stalker")
         } catch (e: Exception) {
             // Some portals do not implement get_profile. Do not hide an explicit
             // authentication denial, a blocked account, or cancellation.
@@ -328,7 +340,7 @@ class StalkerClient(private val httpClient: OkHttpClient) {
 
     private suspend fun fetchGenres(endpoint: String, mac: String, token: String): Map<String, String> {
         val url = "$endpoint?type=itv&action=get_genres&JsHttpRequest=1-xml"
-        val obj = callStalkerStrict(url, mac, token, contextLabel = "des catégories Stalker", maxAttempts = 1)
+        val obj = callStalkerStrict(url, mac, token, contextLabel = "des catégories Stalker")
         val arr = obj["js"] as? JsonArray ?: return emptyMap()
         return arr.mapNotNull { elem ->
             val g = elem as? JsonObject ?: return@mapNotNull null
@@ -404,8 +416,7 @@ class StalkerClient(private val httpClient: OkHttpClient) {
                 "$endpoint?type=series&action=get_categories&JsHttpRequest=1-xml",
                 mac,
                 token,
-                contextLabel = "des catégories de séries Stalker",
-                maxAttempts = 1
+                contextLabel = "des catégories de séries Stalker"
             )
             val js = response["js"]
             val rows = when (js) {
@@ -557,13 +568,14 @@ class StalkerClient(private val httpClient: OkHttpClient) {
         url: String,
         mac: String,
         token: String?,
-        contextLabel: String,
-        maxAttempts: Int = 3
+        contextLabel: String
     ): JsonObject {
         var lastIo: IOException? = null
         var lastHttpCode: Int? = null
+        var retryAfterMillis: Long? = null
 
-        for (attempt in 1..maxAttempts) {
+        var attempt = 1
+        while (true) {
             try {
                 val builder = Request.Builder()
                     .url(url)
@@ -590,7 +602,8 @@ class StalkerClient(private val httpClient: OkHttpClient) {
                         return parsed
                     }
                     lastHttpCode = code
-                    if (code in RETRYABLE_HTTP_CODES && attempt < maxAttempts) {
+                    retryAfterMillis = responseRetryDelayMillis(resp.header("Retry-After"))
+                    if (code in RETRYABLE_HTTP_CODES) {
                         // Retry transient server error
                     } else {
                         val detail = when (code) {
@@ -604,9 +617,8 @@ class StalkerClient(private val httpClient: OkHttpClient) {
             } catch (io: IOException) {
                 lastIo = io
             }
-            if (attempt < maxAttempts) {
-                delay(350L * attempt)
-            }
+            delay(retryAfterMillis ?: (1000L * attempt).coerceAtMost(30_000L))
+            attempt++
         }
 
         if (lastHttpCode != null) {
@@ -617,6 +629,9 @@ class StalkerClient(private val httpClient: OkHttpClient) {
             lastIo
         )
     }
+
+    private fun responseRetryDelayMillis(header: String?): Long? =
+        header?.trim()?.toLongOrNull()?.let { seconds -> (seconds * 1_000L).coerceIn(1_000L, 120_000L) }
 
     private fun resolvePortalEndpoint(raw: String): String {
         var cleaned = raw.trim().trimEnd('/')

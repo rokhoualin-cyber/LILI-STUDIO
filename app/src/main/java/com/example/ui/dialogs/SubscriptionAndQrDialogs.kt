@@ -301,20 +301,45 @@ fun AddSubscriptionDialog(
 
                 Button(
                     onClick = {
+                        val rawUrl = serverUrl.trim()
+                        val parsedUrlDraft = QrCodeUtils.parseSubscriptionPayload(rawUrl)
+                        val normalizedUrl = rawUrl.lowercase()
+                        // Users often paste a complete provider link directly into the
+                        // server field. Recognize M3U/M3U8 and Xtream get.php URLs even
+                        // when the selector is still on its default Xtream option.
+                        val detectedDraft = when {
+                            normalizedUrl.contains("get.php") &&
+                                parsedUrlDraft != null &&
+                                parsedUrlDraft.resolvedType() == SubscriptionType.XTREAM &&
+                                parsedUrlDraft.username.isNotBlank() &&
+                                parsedUrlDraft.password.isNotBlank() -> parsedUrlDraft
+                            normalizedUrl.substringBefore('?').endsWith(".m3u8") &&
+                                parsedUrlDraft != null &&
+                                parsedUrlDraft.resolvedType() == SubscriptionType.M3U8 -> parsedUrlDraft
+                            normalizedUrl.substringBefore('?').endsWith(".m3u") &&
+                                parsedUrlDraft != null &&
+                                parsedUrlDraft.resolvedType() == SubscriptionType.M3U -> parsedUrlDraft
+                            else -> null
+                        }
+                        val effectiveType = detectedDraft?.resolvedType() ?: selectedType
+                        val effectiveUser = detectedDraft?.username?.takeIf { it.isNotBlank() } ?: username
+                        val effectivePassword = detectedDraft?.password?.takeIf { it.isNotBlank() } ?: password
+                        val effectiveUrl = detectedDraft?.serverUrl?.takeIf { it.isNotBlank() } ?: rawUrl
                         when {
-                            serverUrl.isBlank() -> errorText = "Veuillez saisir l'URL du serveur ou de la playlist."
-                            selectedType == SubscriptionType.XTREAM && (username.isBlank() || password.isBlank()) ->
+                            rawUrl.isBlank() -> errorText = "Veuillez saisir l'URL du serveur ou de la playlist."
+                            effectiveType == SubscriptionType.XTREAM &&
+                                (effectiveUser.isBlank() || effectivePassword.isBlank()) ->
                                 errorText = "Nom d'utilisateur et mot de passe requis pour Xtream Codes."
-                            selectedType == SubscriptionType.STALKER && macAddress.length < 12 ->
+                            effectiveType == SubscriptionType.STALKER && macAddress.filter { it.isLetterOrDigit() }.length < 12 ->
                                 errorText = "Adresse MAC Stalker invalide."
                             else -> {
                                 onSubmit(
                                     SubscriptionDraft(
-                                        name = name.ifBlank { selectedType.labelFr },
-                                        type = selectedType.name,
-                                        serverUrl = serverUrl,
-                                        username = username,
-                                        password = password,
+                                        name = name.ifBlank { detectedDraft?.name ?: effectiveType.labelFr },
+                                        type = effectiveType.name,
+                                        serverUrl = effectiveUrl,
+                                        username = effectiveUser,
+                                        password = effectivePassword,
                                         macAddress = macAddress,
                                         expirationDate = expirationDate
                                     )

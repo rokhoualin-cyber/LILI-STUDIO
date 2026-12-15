@@ -380,6 +380,10 @@ class IptvSubscriptionRepairTest {
                     MockHttpResponse(body = """{"episodes":{"2":[{"id":"901","episode_num":3,"title":"Chapitre 3","container_extension":"mkv","info":{"duration":"52m"}}]}}""")
                 path.contains("action=get_series") ->
                     MockHttpResponse(body = """[{"series_id":88,"name":"Série Redirect"}]""")
+                path.contains("action=get_live_categories") ||
+                    path.contains("action=get_vod_categories") ||
+                    path.contains("action=get_series_categories") ->
+                    MockHttpResponse(body = "[]")
                 else ->
                     MockHttpResponse(body = """{"user_info":{"auth":1,"status":"Active","exp_date":"0","allowed_output_formats":["ts"]}}""")
             }
@@ -596,6 +600,46 @@ class IptvSubscriptionRepairTest {
                 assertTrue(e.message.orEmpty().contains("403"))
             }
             assertTrue("Explicit Stalker profile HTTP 403 must reject the subscription", thrown)
+        } finally {
+            stop()
+        }
+    }
+
+    @Test
+    fun `stalker retries rate limited genre lookup and keeps returned categories`() = runBlocking {
+        val genreAttempts = AtomicInteger(0)
+        val (socket, stop) = startMockHttpServer { _, path, _ ->
+            when {
+                path.contains("action=handshake") ->
+                    MockHttpResponse(body = """{"js":{"token":"token"}}""")
+                path.contains("action=get_profile") ->
+                    MockHttpResponse(body = """{"js":{"blocked":"0"}}""")
+                path.contains("action=get_genres") -> {
+                    if (genreAttempts.incrementAndGet() == 1) {
+                        MockHttpResponse(
+                            statusCode = 429,
+                            statusText = "Too Many Requests",
+                            body = "slow down",
+                            extraHeaders = mapOf("Retry-After" to "1")
+                        )
+                    } else {
+                        MockHttpResponse(body = """{"js":[{"id":"9","title":"Sport"}]}""")
+                    }
+                }
+                path.contains("action=get_all_channels") ->
+                    MockHttpResponse(body = """{"js":{"data":[{"id":"1","name":"Canal Sport","cmd":"http://stream.test/live","tv_genre_id":"9"}]}}""")
+                path.contains("action=get_ordered_list") ->
+                    MockHttpResponse(body = """{"js":{"data":[],"total_items":0}}""")
+                path.contains("type=series") ->
+                    MockHttpResponse(body = """{"js":{"data":[],"total_items":0}}""")
+                else -> MockHttpResponse(body = """{"js":[]}""")
+            }
+        }
+        try {
+            val client = StalkerClient(OkHttpClient.Builder().readTimeout(5, TimeUnit.SECONDS).build())
+            val result = client.syncPortal(71L, "http://127.0.0.1:${socket.localPort}/c/", "00:1A:79:AA:BB:CC")
+            assertEquals(2, genreAttempts.get())
+            assertEquals("Sport", result.channels.single().category)
         } finally {
             stop()
         }

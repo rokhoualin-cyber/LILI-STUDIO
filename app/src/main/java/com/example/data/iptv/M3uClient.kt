@@ -88,12 +88,13 @@ class M3uClient(private val httpClient: OkHttpClient) {
     private suspend fun fetchPlaylistStrict(
         url: String,
         subscriptionId: Long,
-        subscriptionName: String,
-        maxAttempts: Int = 3
+        subscriptionName: String
     ): PlaylistFetchResult {
         var lastIo: IOException? = null
         var lastHttpCode: Int? = null
-        for (attempt in 1..maxAttempts) {
+        var retryAfterMillis: Long? = null
+        var attempt = 1
+        while (true) {
             try {
                 val req = Request.Builder()
                     .url(url)
@@ -146,7 +147,8 @@ class M3uClient(private val httpClient: OkHttpClient) {
                         )
                     }
                     lastHttpCode = code
-                    if (code in RETRYABLE_HTTP_CODES && attempt < maxAttempts) {
+                    retryAfterMillis = responseRetryDelayMillis(resp.header("Retry-After"))
+                    if (code in RETRYABLE_HTTP_CODES) {
                         // Retry transient server response.
                     } else {
                         val message = when (code) {
@@ -161,7 +163,8 @@ class M3uClient(private val httpClient: OkHttpClient) {
                 if (io is InterruptedIOException && io !is SocketTimeoutException) throw io
                 lastIo = io
             }
-            if (attempt < maxAttempts) delay(400L * attempt)
+            delay(retryAfterMillis ?: (1000L * attempt).coerceAtMost(30_000L))
+            attempt++
         }
         if (lastHttpCode != null) {
             error("Erreur HTTP $lastHttpCode lors du chargement de la playlist M3U/M3U8.")
@@ -200,6 +203,9 @@ class M3uClient(private val httpClient: OkHttpClient) {
         }
         return false
     }
+
+    private fun responseRetryDelayMillis(header: String?): Long? =
+        header?.trim()?.toLongOrNull()?.let { seconds -> (seconds * 1_000L).coerceIn(1_000L, 120_000L) }
 
     private fun normalizeUrl(raw: String): String {
         val trimmed = raw.trim()
