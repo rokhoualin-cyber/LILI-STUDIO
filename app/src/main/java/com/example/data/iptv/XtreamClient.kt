@@ -538,13 +538,13 @@ class XtreamClient(private val httpClient: OkHttpClient) {
 
     private suspend fun executeGetStrict(
         url: String,
-        contextLabel: String,
-        maxAttempts: Int = 3
+        contextLabel: String
     ): HttpResponsePayload {
         var lastIo: IOException? = null
         var lastHttpCode: Int? = null
         var retryAfterMillis: Long? = null
-        for (attempt in 1..maxAttempts) {
+        var attempt = 1
+        while (true) {
             try {
                 val request = Request.Builder()
                     .url(url)
@@ -558,7 +558,7 @@ class XtreamClient(private val httpClient: OkHttpClient) {
                     }
                     lastHttpCode = code
                     retryAfterMillis = responseRetryDelayMillis(response.header("Retry-After"))
-                    if (code in RETRYABLE_HTTP_CODES && attempt < maxAttempts) {
+                    if (code in RETRYABLE_HTTP_CODES) {
                         // Fall through to retry delay
                     } else {
                         val detail = when (code) {
@@ -572,9 +572,8 @@ class XtreamClient(private val httpClient: OkHttpClient) {
             } catch (io: IOException) {
                 lastIo = io
             }
-            if (attempt < maxAttempts) {
-                delay(retryAfterMillis ?: (400L * attempt))
-            }
+            delay(retryAfterMillis ?: (1000L * attempt).coerceAtMost(30_000L))
+            attempt++
         }
         if (lastHttpCode != null) {
             error("Erreur serveur Xtream lors $contextLabel (HTTP $lastHttpCode).")
