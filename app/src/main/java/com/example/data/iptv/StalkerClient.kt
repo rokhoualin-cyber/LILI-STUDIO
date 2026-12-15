@@ -487,42 +487,23 @@ class StalkerClient(private val httpClient: OkHttpClient) {
         mac: String,
         token: String
     ): List<VodItemEntity> {
-        // Ministra/Stalker portals paginate get_ordered_list. A single p=1 request
-        // silently hides the rest of a subscriber's VOD catalogue.
-        val allItems = linkedMapOf<String, JsonObject>()
-        var page = 1
-        // No arbitrary page limit or reliance on portal totals that may be stale.
-        // Continue until an empty page or a repeated page with no new item IDs.
-        while (true) {
-            val url = "$endpoint?type=vod&action=get_ordered_list&p=$page&JsHttpRequest=1-xml"
-            val obj = callStalkerStrict(
-                url, mac, token,
-                contextLabel = "de chargement VOD Stalker (page $page)"
-            )
-            val jsElem = obj["js"]
-            val jsObject = jsElem as? JsonObject
-            val data = when (jsElem) {
-                is JsonObject -> jsElem["data"] as? JsonArray
-                is JsonArray -> jsElem
-                else -> null
-            } ?: error("Réponse Stalker invalide lors du chargement VOD : liste de contenus absente (page $page).")
+        // Use the shared paginator: do not stop merely because a page contains
+        // IDs already seen (some portals repeat IDs or omit them altogether).
+        val items = fetchPagedStalkerData(
+            baseUrl = "$endpoint?type=vod&action=get_ordered_list",
+            mac = mac,
+            token = token,
+            contextLabel = "de chargement VOD Stalker"
+        )
 
-            var added = 0
-            data.forEach { elem ->
-                val item = elem as? JsonObject ?: return@forEach
-                val id = item.str("id")?.takeIf { it.isNotBlank() } ?: return@forEach
-                if (!allItems.containsKey(id)) {
-                    allItems[id] = item
-                    added++
-                }
-            }
-
-            if (data.isEmpty() || added == 0) break
-            page++
-        }
-
-        return allItems.values.mapIndexedNotNull { idx, item ->
-            val id = item.str("id").orEmpty()
+        return items.mapIndexedNotNull { idx, element ->
+            val item = element as? JsonObject ?: return@mapIndexedNotNull null
+            // A few portals omit the ID field but still provide a playable cmd.
+            // Derive a stable local key from the serialized record so those rows
+            // can be retained and de-duplicated across repeated pages.
+            val rawRecord = item.toString()
+            val id = item.str("id")?.takeIf { it.isNotBlank() }
+                ?: "missing_${rawRecord.hashCode().toUInt().toString(16)}"
             val title = item.str("name").orEmpty().ifBlank { "Film $id" }
             val cmd = item.str("cmd").orEmpty()
             val poster = item.str("screenshot_uri").orEmpty()
@@ -557,7 +538,7 @@ class StalkerClient(private val httpClient: OkHttpClient) {
                 qualityBadge = "4K",
                 stalkerCmd = cmd
             )
-        }
+        }.distinctBy { it.externalId }
     }
 
     private suspend fun callStalkerStrict(
