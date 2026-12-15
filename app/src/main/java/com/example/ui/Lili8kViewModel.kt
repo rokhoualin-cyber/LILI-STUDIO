@@ -84,6 +84,9 @@ class Lili8kViewModel(application: Application) : AndroidViewModel(application) 
     val allChannels: StateFlow<List<ChannelEntity>> = repository.allChannels
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val homeChannelsPreview: StateFlow<List<ChannelEntity>> = repository.observeHomeChannelPreview(100)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val liveChannels: StateFlow<List<ChannelEntity>> = repository.observeChannelsBySection(ChannelSection.LIVE)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
