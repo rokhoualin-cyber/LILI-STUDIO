@@ -309,13 +309,16 @@ fun AddSubscriptionDialog(
                         // when the selector is still on its default Xtream option.
                         val detectedDraft = when {
                             normalizedUrl.contains("get.php") &&
-                                parsedUrlDraft?.resolvedType() == SubscriptionType.XTREAM &&
+                                parsedUrlDraft != null &&
+                                parsedUrlDraft.resolvedType() == SubscriptionType.XTREAM &&
                                 parsedUrlDraft.username.isNotBlank() &&
                                 parsedUrlDraft.password.isNotBlank() -> parsedUrlDraft
                             normalizedUrl.substringBefore('?').endsWith(".m3u8") &&
-                                parsedUrlDraft?.resolvedType() == SubscriptionType.M3U8 -> parsedUrlDraft
+                                parsedUrlDraft != null &&
+                                parsedUrlDraft.resolvedType() == SubscriptionType.M3U8 -> parsedUrlDraft
                             normalizedUrl.substringBefore('?').endsWith(".m3u") &&
-                                parsedUrlDraft?.resolvedType() == SubscriptionType.M3U -> parsedUrlDraft
+                                parsedUrlDraft != null &&
+                                parsedUrlDraft.resolvedType() == SubscriptionType.M3U -> parsedUrlDraft
                             else -> null
                         }
                         val effectiveType = detectedDraft?.resolvedType() ?: selectedType
