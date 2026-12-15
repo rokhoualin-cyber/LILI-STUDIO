@@ -123,10 +123,10 @@ class Lili8kParserAndQrTest {
 
 
     @Test
-    fun `m3u parser accepts a lazy large playlist sequence`() {
+    fun `m3u parser reads a lazy playlist containing 60k channels`() {
         val lines = sequence {
             yield("#EXTM3U")
-            repeat(12_000) { index ->
+            repeat(60_000) { index ->
                 yield("""#EXTINF:-1 group-title="France",Channel $index""")
                 yield("https://stream.example.com/live/$index.m3u8")
             }
@@ -137,9 +137,9 @@ class Lili8kParserAndQrTest {
             subscriptionId = 99L
         )
 
-        assertEquals(12_000, result.channels.size)
+        assertEquals(60_000, result.channels.size)
         assertEquals("Channel 0", result.channels.first().name)
-        assertEquals("Channel 11999", result.channels.last().name)
+        assertEquals("Channel 59999", result.channels.last().name)
     }
 
 }
