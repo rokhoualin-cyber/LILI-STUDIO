@@ -140,6 +140,7 @@ fun Lili8kApp(
     val replayChannels by viewModel.replayChannels.collectAsStateWithLifecycle()
     val movies by viewModel.movies.collectAsStateWithLifecycle()
     val seriesList by viewModel.seriesList.collectAsStateWithLifecycle()
+    val allVod by viewModel.allVod.collectAsStateWithLifecycle()
     val featuredShowcase by viewModel.featuredShowcase.collectAsStateWithLifecycle()
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
     val favoriteKeys by viewModel.favoriteKeys.collectAsStateWithLifecycle()
@@ -457,7 +458,7 @@ fun Lili8kApp(
                                 composable<LiliRoute.Kids> {
                                     KidsScreen(
                                         allChannels = allChannels,
-                                        allVod = movies + seriesList,
+                                        allVod = allVod,
                                         favoriteKeys = favoriteKeys,
                                         isWideLayout = isWideContent,
                                         onPlayChannel = viewModel::playChannel,
@@ -470,7 +471,7 @@ fun Lili8kApp(
                                 composable<LiliRoute.Sport> {
                                     SportScreen(
                                         sportChannels = sportChannels,
-                                        vodItems = movies + seriesList,
+                                        vodItems = allVod,
                                         favoriteKeys = favoriteKeys,
                                         parentalLockedAdult = userSettings.parentalEnabled && userSettings.lockAdultContent,
                                         isWideLayout = isWideContent,
@@ -505,7 +506,7 @@ fun Lili8kApp(
                                 composable<LiliRoute.Documentaires> {
                                     DocumentairesScreen(
                                         allChannels = allChannels,
-                                        allVod = movies + seriesList,
+                                        allVod = allVod,
                                         favoriteKeys = favoriteKeys,
                                         parentalLockedAdult = userSettings.parentalEnabled && userSettings.lockAdultContent,
                                         isWideLayout = isWideContent,
@@ -518,7 +519,7 @@ fun Lili8kApp(
 
                                 composable<LiliRoute.Cinema> {
                                     CinemaDiscoveryScreen(
-                                        allVod = movies + seriesList,
+                                        allVod = allVod,
                                         isWideLayout = isWideContent,
                                         onOpenVodDetail = viewModel::openVodDetail
                                     )
@@ -564,7 +565,7 @@ fun Lili8kApp(
 
                                 composable<LiliRoute.Famille> {
                                     FamilleScreen(
-                                        allVod = movies + seriesList,
+                                        allVod = allVod,
                                         watchHistory = watchHistory,
                                         favorites = favorites,
                                         parentalEnabled = userSettings.parentalEnabled,
@@ -590,7 +591,7 @@ fun Lili8kApp(
                                     RamadanScreen(
                                         userSettings = userSettings,
                                         allChannels = allChannels,
-                                        allVod = movies + seriesList,
+                                        allVod = allVod,
                                         favoriteKeys = favoriteKeys,
                                         parentalLockedAdult = userSettings.parentalEnabled && userSettings.lockAdultContent,
                                         isWideLayout = isWideContent,
@@ -872,7 +873,7 @@ fun Lili8kApp(
             uiState.selectedPlatform?.let { platform ->
                 PlatformDetailDialog(
                     platform = platform,
-                    allVod = movies + seriesList,
+                    allVod = allVod,
                     allChannels = allChannels,
                     favoriteKeys = favoriteKeys,
                     parentalLockedAdult = userSettings.parentalEnabled && userSettings.lockAdultContent,
