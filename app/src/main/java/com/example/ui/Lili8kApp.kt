@@ -404,7 +404,7 @@ fun Lili8kApp(
                                 }
 
                                 composable<LiliRoute.LiveTv> {
-                                    val liveChannels by viewModel.liveChannels.collectAsStateWithLifecycle()
+                                    val liveChannels by viewModel.liveChannels.collectAsStateWithLifecycle(initialValue = emptyList())
                                     LiveAndChannelsScreen(
                                         title = "Live TV",
                                         subtitle = "Chaînes en direct haute définition et zapping instantané.",
@@ -426,7 +426,7 @@ fun Lili8kApp(
                                 }
 
                                 composable<LiliRoute.Films> {
-                                    val movies by viewModel.movies.collectAsStateWithLifecycle()
+                                    val movies by viewModel.movies.collectAsStateWithLifecycle(initialValue = emptyList())
                                     VodCatalogScreen(
                                         title = "Films",
                                         subtitle = "Cinéma 4K & 8K à la demande avec affiches et fiches détaillées.",
@@ -442,7 +442,7 @@ fun Lili8kApp(
                                 }
 
                                 composable<LiliRoute.Series> {
-                                    val seriesList by viewModel.seriesList.collectAsStateWithLifecycle()
+                                    val seriesList by viewModel.seriesList.collectAsStateWithLifecycle(initialValue = emptyList())
                                     VodCatalogScreen(
                                         title = "Séries",
                                         subtitle = "Saisons et épisodes organisés pour le grand écran.",
@@ -458,9 +458,9 @@ fun Lili8kApp(
                                 }
 
                                 composable<LiliRoute.Kids> {
-                                    val allChannels by viewModel.allChannels.collectAsStateWithLifecycle()
-                                    val movies by viewModel.movies.collectAsStateWithLifecycle()
-                                    val seriesList by viewModel.seriesList.collectAsStateWithLifecycle()
+                                    val allChannels by viewModel.allChannels.collectAsStateWithLifecycle(initialValue = emptyList())
+                                    val movies by viewModel.movies.collectAsStateWithLifecycle(initialValue = emptyList())
+                                    val seriesList by viewModel.seriesList.collectAsStateWithLifecycle(initialValue = emptyList())
                                     val allVod = movies + seriesList
                                     KidsScreen(
                                         allChannels = allChannels,
@@ -475,9 +475,9 @@ fun Lili8kApp(
                                 }
 
                                 composable<LiliRoute.Sport> {
-                                    val sportChannels by viewModel.sportChannels.collectAsStateWithLifecycle()
-                                    val movies by viewModel.movies.collectAsStateWithLifecycle()
-                                    val seriesList by viewModel.seriesList.collectAsStateWithLifecycle()
+                                    val sportChannels by viewModel.sportChannels.collectAsStateWithLifecycle(initialValue = emptyList())
+                                    val movies by viewModel.movies.collectAsStateWithLifecycle(initialValue = emptyList())
+                                    val seriesList by viewModel.seriesList.collectAsStateWithLifecycle(initialValue = emptyList())
                                     val allVod = movies + seriesList
                                     SportScreen(
                                         sportChannels = sportChannels,
@@ -493,7 +493,7 @@ fun Lili8kApp(
                                 }
 
                                 composable<LiliRoute.Replay> {
-                                    val replayChannels by viewModel.replayChannels.collectAsStateWithLifecycle()
+                                    val replayChannels by viewModel.replayChannels.collectAsStateWithLifecycle(initialValue = emptyList())
                                     LiveAndChannelsScreen(
                                         title = "Replay",
                                         subtitle = "Programmes en rattrapage et rediffusions TV.",
@@ -515,9 +515,9 @@ fun Lili8kApp(
                                 }
 
                                 composable<LiliRoute.Documentaires> {
-                                    val allChannels by viewModel.allChannels.collectAsStateWithLifecycle()
-                                    val movies by viewModel.movies.collectAsStateWithLifecycle()
-                                    val seriesList by viewModel.seriesList.collectAsStateWithLifecycle()
+                                    val allChannels by viewModel.allChannels.collectAsStateWithLifecycle(initialValue = emptyList())
+                                    val movies by viewModel.movies.collectAsStateWithLifecycle(initialValue = emptyList())
+                                    val seriesList by viewModel.seriesList.collectAsStateWithLifecycle(initialValue = emptyList())
                                     val allVod = movies + seriesList
                                     DocumentairesScreen(
                                         allChannels = allChannels,
@@ -533,8 +533,8 @@ fun Lili8kApp(
                                 }
 
                                 composable<LiliRoute.Cinema> {
-                                    val movies by viewModel.movies.collectAsStateWithLifecycle()
-                                    val seriesList by viewModel.seriesList.collectAsStateWithLifecycle()
+                                    val movies by viewModel.movies.collectAsStateWithLifecycle(initialValue = emptyList())
+                                    val seriesList by viewModel.seriesList.collectAsStateWithLifecycle(initialValue = emptyList())
                                     val allVod = movies + seriesList
                                     CinemaDiscoveryScreen(
                                         allVod = allVod,
@@ -544,7 +544,7 @@ fun Lili8kApp(
                                 }
 
                                 composable<LiliRoute.Culture> {
-                                    val allChannels by viewModel.allChannels.collectAsStateWithLifecycle()
+                                    val allChannels by viewModel.allChannels.collectAsStateWithLifecycle(initialValue = emptyList())
                                     CultureScreen(
                                         allChannels = allChannels,
                                         favoriteKeys = favoriteKeys,
@@ -560,7 +560,7 @@ fun Lili8kApp(
                                 }
 
                                 composable<LiliRoute.Musique> {
-                                    val allChannels by viewModel.allChannels.collectAsStateWithLifecycle()
+                                    val allChannels by viewModel.allChannels.collectAsStateWithLifecycle(initialValue = emptyList())
                                     MusiqueRadioScreen(
                                         allChannels = allChannels,
                                         audioController = audioController,
@@ -569,7 +569,7 @@ fun Lili8kApp(
                                 }
 
                                 composable<LiliRoute.Actualites> {
-                                    val allChannels by viewModel.allChannels.collectAsStateWithLifecycle()
+                                    val allChannels by viewModel.allChannels.collectAsStateWithLifecycle(initialValue = emptyList())
                                     ActualitesScreen(
                                         allChannels = allChannels,
                                         favoriteKeys = favoriteKeys,
@@ -585,8 +585,8 @@ fun Lili8kApp(
                                 }
 
                                 composable<LiliRoute.Famille> {
-                                    val movies by viewModel.movies.collectAsStateWithLifecycle()
-                                    val seriesList by viewModel.seriesList.collectAsStateWithLifecycle()
+                                    val movies by viewModel.movies.collectAsStateWithLifecycle(initialValue = emptyList())
+                                    val seriesList by viewModel.seriesList.collectAsStateWithLifecycle(initialValue = emptyList())
                                     val allVod = movies + seriesList
                                     FamilleScreen(
                                         allVod = allVod,
@@ -612,9 +612,9 @@ fun Lili8kApp(
                                 }
 
                                 composable<LiliRoute.Ramadan> {
-                                    val allChannels by viewModel.allChannels.collectAsStateWithLifecycle()
-                                    val movies by viewModel.movies.collectAsStateWithLifecycle()
-                                    val seriesList by viewModel.seriesList.collectAsStateWithLifecycle()
+                                    val allChannels by viewModel.allChannels.collectAsStateWithLifecycle(initialValue = emptyList())
+                                    val movies by viewModel.movies.collectAsStateWithLifecycle(initialValue = emptyList())
+                                    val seriesList by viewModel.seriesList.collectAsStateWithLifecycle(initialValue = emptyList())
                                     val allVod = movies + seriesList
                                     RamadanScreen(
                                         userSettings = userSettings,
@@ -899,9 +899,9 @@ fun Lili8kApp(
 
             // Streaming Platform Detail Modal
             uiState.selectedPlatform?.let { platform ->
-                val allChannels by viewModel.allChannels.collectAsStateWithLifecycle()
-                val movies by viewModel.movies.collectAsStateWithLifecycle()
-                val seriesList by viewModel.seriesList.collectAsStateWithLifecycle()
+                val allChannels by viewModel.allChannels.collectAsStateWithLifecycle(initialValue = emptyList())
+                val movies by viewModel.movies.collectAsStateWithLifecycle(initialValue = emptyList())
+                val seriesList by viewModel.seriesList.collectAsStateWithLifecycle(initialValue = emptyList())
                 val allVod = movies + seriesList
                 PlatformDetailDialog(
                     platform = platform,
@@ -942,7 +942,7 @@ fun Lili8kApp(
 
             // Fullscreen ExoPlayer Overlay (unchanged)
             uiState.activePlayback?.let { playback ->
-                val allChannels by viewModel.allChannels.collectAsStateWithLifecycle()
+                val allChannels by viewModel.allChannels.collectAsStateWithLifecycle(initialValue = emptyList())
                 BackHandler {
                     viewModel.stopPlayback()
                 }
