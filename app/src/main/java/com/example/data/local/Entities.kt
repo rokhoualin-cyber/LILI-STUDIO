@@ -30,7 +30,7 @@ data class SubscriptionEntity(
 
 @Entity(
     tableName = "channels",
-    indices = [Index(value = ["subscriptionId", "channelNumber", "name"]), Index(value = ["subscriptionId", "section", "channelNumber", "name"])]
+    indices = [Index(value = ["subscriptionId", "channelNumber", "name"]), Index(value = ["subscriptionId", "section", "channelNumber", "name"]), Index(value = ["subscriptionId", "category", "channelNumber", "name"])]
 )
 data class ChannelEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
