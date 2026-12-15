@@ -68,6 +68,9 @@ class IptvRepository(
     fun observeChannelsBySection(section: ChannelSection): Flow<List<ChannelEntity>> =
         db.channelDao().observeBySection(section)
 
+    fun observeChannelPreviewBySection(section: ChannelSection, limit: Int): Flow<List<ChannelEntity>> =
+        db.channelDao().observePreviewBySection(section, limit)
+
     fun observeChannelCountBySection(section: ChannelSection): Flow<Int> =
         db.channelDao().observeCountBySection(section)
 
