@@ -269,12 +269,22 @@ class StalkerClient(private val httpClient: OkHttpClient) {
             val pageSignature = data.joinToString(separator = "|") { it.toString() }
             if (!seenPageSignatures.add(pageSignature)) break
 
+            var addedOnPage = 0
             for (item in data) {
                 val obj = item as? JsonObject
                 val id = obj?.str("id")?.takeIf { it.isNotBlank() }
                 val identity = id?.let { "id:$it" } ?: "raw:" + item.toString()
-                if (seenItemKeys.add(identity)) collected.add(item)
+                if (seenItemKeys.add(identity)) {
+                    collected.add(item)
+                    addedOnPage++
+                }
             }
+
+            // Some portals ignore the page parameter but slightly change metadata
+            // or ordering, so the serialized page signature alone is not enough.
+            // Stop when a non-empty page contributes no new items; this prevents
+            // endless pagination without imposing an arbitrary page limit.
+            if (addedOnPage == 0) break
             page++
         }
 
