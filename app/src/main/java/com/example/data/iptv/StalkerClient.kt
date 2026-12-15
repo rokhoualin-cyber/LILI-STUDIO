@@ -562,6 +562,7 @@ class StalkerClient(private val httpClient: OkHttpClient) {
     ): JsonObject {
         var lastIo: IOException? = null
         var lastHttpCode: Int? = null
+        var retryAfterMillis: Long? = null
 
         for (attempt in 1..maxAttempts) {
             try {
@@ -590,6 +591,7 @@ class StalkerClient(private val httpClient: OkHttpClient) {
                         return parsed
                     }
                     lastHttpCode = code
+                    retryAfterMillis = responseRetryDelayMillis(resp.header("Retry-After"))
                     if (code in RETRYABLE_HTTP_CODES && attempt < maxAttempts) {
                         // Retry transient server error
                     } else {
@@ -605,7 +607,7 @@ class StalkerClient(private val httpClient: OkHttpClient) {
                 lastIo = io
             }
             if (attempt < maxAttempts) {
-                delay(350L * attempt)
+                delay(retryAfterMillis ?: (350L * attempt))
             }
         }
 
@@ -617,6 +619,9 @@ class StalkerClient(private val httpClient: OkHttpClient) {
             lastIo
         )
     }
+
+    private fun responseRetryDelayMillis(header: String?): Long? =
+        header?.trim()?.toLongOrNull()?.let { seconds -> (seconds * 1_000L).coerceIn(1_000L, 120_000L) }
 
     private fun resolvePortalEndpoint(raw: String): String {
         var cleaned = raw.trim().trimEnd('/')
