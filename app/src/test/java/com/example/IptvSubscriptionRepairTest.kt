@@ -688,6 +688,8 @@ class IptvSubscriptionRepairTest {
                     MockHttpResponse(body = """{"js":[]}""")
                 path.contains("action=get_all_channels") ->
                     MockHttpResponse(body = """{"js":{"data":[{"id":"live-1","name":"Live test","cmd":"http://stream.test/live"}]}}""")
+                path.contains("type=series") ->
+                    MockHttpResponse(body = """{"js":{"data":[]}}""")
                 path.contains("action=get_ordered_list") -> {
                     requestedPaths += path
                     val page = Regex("[?&]p=(\\d+)").find(path)?.groupValues?.get(1)?.toInt() ?: 1
@@ -897,6 +899,8 @@ class IptvSubscriptionRepairTest {
                     if (page == 1) MockHttpResponse(body = """{"js":{"data":[{"id":"l1","name":"Live 1","cmd":"http://stream.test/1"},{"id":"l2","name":"Live 2","cmd":"http://stream.test/2"}]}}""")
                     else MockHttpResponse(body = """{"js":{"data":[{"id":"l3","name":"Live 3","cmd":"http://stream.test/3"}]}}""")
                 }
+                path.contains("type=series") ->
+                    MockHttpResponse(body = """{"js":{"data":[]}}""")
                 path.contains("action=get_ordered_list") -> {
                     val page = Regex("[?&]p=(\\d+)").find(path)?.groupValues?.get(1)?.toInt() ?: 1
                     vodPages += page
@@ -937,6 +941,8 @@ class IptvSubscriptionRepairTest {
                     val data = if (page <= 101) """[{"id":"live-$page","name":"Live $page","cmd":"http://stream.test/$page"}]""" else "[]"
                     MockHttpResponse(body = """{"js":{"total_items":101,"max_page_items":1,"data":$data}}""")
                 }
+                requestPath.contains("type=series") ->
+                    MockHttpResponse(body = """{"js":{"data":[]}}""")
                 requestPath.contains("action=get_ordered_list") -> {
                     val page = Regex("[?&]p=(\\d+)").find(requestPath)?.groupValues?.get(1)?.toInt() ?: 1
                     vodPages.incrementAndGet()
@@ -996,6 +1002,8 @@ class IptvSubscriptionRepairTest {
                 path.contains("action=get_genres") ->
                     MockHttpResponse(body = """{"js":[]}""")
                 path.contains("action=get_all_channels") ->
+                    MockHttpResponse(body = """{"js":{"data":[]}}""")
+                path.contains("type=series") ->
                     MockHttpResponse(body = """{"js":{"data":[]}}""")
                 path.contains("action=get_ordered_list") -> {
                     val page = Regex("[?&]p=(\\d+)").find(path)?.groupValues?.get(1)?.toInt() ?: 1
