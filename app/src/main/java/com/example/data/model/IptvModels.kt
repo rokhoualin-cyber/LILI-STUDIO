@@ -81,5 +81,7 @@ data class PlaybackRequest(
     val section: String, // "LIVE", "SPORT", "REPLAY", "MOVIE", "SERIES"
     val subscriptionId: Long = 0L,
     val stalkerCmd: String = "",
-    val isAdult: Boolean = false
+    val isAdult: Boolean = false,
+    val fallbackUrls: List<String> = emptyList(),
+    val initialPositionMs: Long = 0L
 )

@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
@@ -54,10 +55,26 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import com.example.BuildConfig
+import com.example.R
 import com.example.data.local.SubscriptionEntity
 import com.example.data.model.BufferProfile
 import com.example.data.preferences.UserSettings
+import com.example.ui.components.Lili3DOrbIcon
+import com.example.ui.components.Lili3DPrismPanel
+import com.example.ui.components.Lili3DStageBanner
+import com.example.ui.components.LiliBackdrops
+import com.example.ui.components.LiliSectionHeader
+import com.example.ui.components.lili3dTiltCard
 import com.example.ui.components.liliFocusableCard
 import com.example.ui.theme.LiliDeviceType
 import com.example.ui.theme.LiliTheme
@@ -92,7 +109,14 @@ fun ParametresScreen(
     onSetBufferProfile: (BufferProfile) -> Unit,
     onToggleHardwareDecoding: (Boolean) -> Unit,
     onToggleAutoUpdates: (Boolean) -> Unit = {},
-    onCheckUpdates: () -> Unit = {}
+    onCheckUpdates: () -> Unit = {},
+    onOpenSmartHub: () -> Unit = {},
+    onTriggerScreensaver: () -> Unit = {},
+    onReplayIntro: () -> Unit = {},
+    onClearWatchHistory: () -> Unit = {},
+    onResetPreferences: () -> Unit = {},
+    onSetSectionFixedBackdrop: (String, Int?) -> Unit = { _, _ -> },
+    onSetBackdropMotionEnabled: (Boolean) -> Unit = {}
 ) {
     val palette = LiliTheme.colors
     val deviceType = LocalLiliDeviceType.current
@@ -114,31 +138,187 @@ fun ParametresScreen(
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         item {
-            Column(
+            Lili3DStageBanner(
+                backdropRes = R.drawable.bg3d_gaming,
+                shape = RoundedCornerShape(28.dp),
+                accentTint = palette.secondaryLight,
+                scrimStrength = 0.85f,
                 modifier = Modifier
                     .widthIn(max = 980.dp)
-                    .fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                    .fillMaxWidth()
             ) {
-                Text(
-                    text = "Paramètres",
-                    style = MaterialTheme.typography.displayMedium,
-                    color = palette.textPrimary
-                )
-                Text(
-                    text = "Abonnements IPTV, QR Code mobile, contrôle parental et qualité de lecture.",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = palette.textSecondary
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(if (isTv) 24.dp else 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Lili3DOrbIcon(icon = Icons.Rounded.Settings, size = if (isTv) 52.dp else 44.dp, accentColor = palette.primary)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "PARAMÈTRES & DÉCORS 3D",
+                            style = if (isTv) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineMedium,
+                            color = palette.primarySoft,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Abonnements IPTV, QR Code, galerie 3D (72 mondes), contrôle parental et lecteur.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = palette.textSecondary
+                        )
+                    }
+                    if (subscriptions.isNotEmpty()) {
+                        Lili3DPrismPanel(shape = RoundedCornerShape(99.dp), accentColor = palette.primary) {
+                            Text("${subscriptions.size} abo", color = palette.primarySoft, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+                        }
+                    }
+                }
+            }
+        }
+
+        // Galerie 3D de Fonds Cinématiques (12 nouveaux mondes WebP + Auto-Rotation)
+        item {
+            val activeAccueilIdx = userSettings.sectionFixedBackdrops["ACCUEIL"]
+            Lili3DPrismPanel(
+                shape = RoundedCornerShape(24.dp),
+                accentColor = palette.primary,
+                elevation = 12.dp,
+                modifier = Modifier
+                    .widthIn(max = 980.dp)
+                    .fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Galerie des Fonds 3D (${LiliBackdrops.gallery.size} mondes)",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = palette.primarySoft,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Choisissez un décor 3D fixe pour l'Accueil ou activez la rotation automatique.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textSecondary
+                            )
+                        }
+                        Surface(
+                            color = if (activeAccueilIdx == null) palette.primary else palette.surface,
+                            shape = RoundedCornerShape(99.dp),
+                            modifier = Modifier
+                                .liliFocusableCard(
+                                    shape = RoundedCornerShape(99.dp),
+                                    onClick = { onSetSectionFixedBackdrop("ACCUEIL", null) }
+                                )
+                                .testTag("backdrop_picker_auto")
+                        ) {
+                            Text(
+                                text = if (activeAccueilIdx == null) "Auto ✓" else "Auto-Rotation",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (activeAccueilIdx == null) palette.background else palette.primarySoft,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
+
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        contentPadding = PaddingValues(vertical = 4.dp)
+                    ) {
+                        items(LiliBackdrops.pack3dWebp, key = { it.index }) { item ->
+                            val selected = activeAccueilIdx == item.index
+                            Box(
+                                modifier = Modifier
+                                    .width(172.dp)
+                                    .height(102.dp)
+                                    .lili3dTiltCard(
+                                        shape = RoundedCornerShape(16.dp),
+                                        focusedScale = 1.05f,
+                                        unfocusedBorderColor = if (selected) palette.primary else palette.secondaryLight.copy(alpha = 0.35f),
+                                        onClick = { onSetSectionFixedBackdrop("ACCUEIL", item.index) }
+                                    )
+                                    .testTag("backdrop_pick_${item.index}")
+                            ) {
+                                AsyncImage(
+                                    model = item.resId,
+                                    contentDescription = item.title,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(
+                                            Brush.verticalGradient(
+                                                listOf(Color.Transparent, palette.background.copy(alpha = 0.88f))
+                                            )
+                                        )
+                                )
+                                if (selected) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(7.dp)
+                                            .size(22.dp)
+                                            .clip(CircleShape)
+                                            .background(palette.primary),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(Icons.Rounded.CheckCircle, contentDescription = "Actif", tint = palette.background, modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                                Column(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomStart)
+                                        .padding(9.dp)
+                                ) {
+                                    Text(
+                                        text = item.title,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = palette.primarySoft,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = item.pack,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = palette.textSecondary,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    SettingsToggleRow(
+                        title = "Mouvement cinématique des décors 3D",
+                        subtitle = "Effet Ken Burns doux & particules (mis en pause automatiquement en arrière-plan)",
+                        checked = userSettings.backdropMotionEnabled,
+                        onCheckedChange = onSetBackdropMotionEnabled
+                    )
+                }
             }
         }
 
         // Actions Abonnements & QR
         item {
             Surface(
-                color = palette.surfaceGlass,
-                shape = RoundedCornerShape(20.dp),
-                border = BorderStroke(1.dp, palette.borderSubtle),
+                color = palette.surfaceGlassElevated.copy(alpha = 0.90f),
+                shape = RoundedCornerShape(24.dp),
+                border = BorderStroke(
+                    1.dp,
+                    androidx.compose.ui.graphics.Brush.linearGradient(
+                        listOf(palette.primary.copy(alpha = 0.65f), palette.secondaryLight.copy(alpha = 0.40f))
+                    )
+                ),
                 modifier = Modifier
                     .widthIn(max = 980.dp)
                     .fillMaxWidth()
@@ -233,11 +413,11 @@ fun ParametresScreen(
         // Liste des abonnements
         items(subscriptions, key = { it.id }) { sub ->
             Surface(
-                color = if (sub.isActive) palette.surface.copy(alpha = 0.92f) else palette.surfaceGlass,
-                shape = RoundedCornerShape(18.dp),
+                color = if (sub.isActive) palette.surfaceGlassElevated.copy(alpha = 0.94f) else palette.surfaceGlass,
+                shape = RoundedCornerShape(20.dp),
                 border = BorderStroke(
-                    width = if (sub.isActive) 1.5.dp else 1.dp,
-                    color = if (sub.isActive) palette.primary else palette.borderSubtle
+                    width = if (sub.isActive) 1.4.dp else 0.9.dp,
+                    color = if (sub.isActive) palette.primary else palette.secondaryLight.copy(alpha = 0.25f)
                 ),
                 modifier = Modifier
                     .widthIn(max = 980.dp)
@@ -534,7 +714,7 @@ fun ParametresScreen(
 
                     if (deviceType != LiliDeviceType.PHONE) {
                         Text(
-                            text = "Rotation des 60 fonds cinématiques HD (Cinéma, Espace, Nature, Villes, Sci-Fi)",
+                            text = "Rotation des 72 fonds cinématiques 3D & HD (12 décors 3D WebP + 60 mondes HD)",
                             style = MaterialTheme.typography.titleMedium,
                             color = palette.textPrimary
                         )
@@ -669,6 +849,82 @@ fun ParametresScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = palette.primarySoft
                         )
+                    }
+                }
+            }
+        }
+
+        // Espace Smart Launcher & Maintenance
+        item {
+            Surface(
+                color = palette.surfaceGlass,
+                shape = RoundedCornerShape(20.dp),
+                border = BorderStroke(1.dp, palette.borderSubtle),
+                modifier = Modifier
+                    .widthIn(max = 980.dp)
+                    .fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "Centre Smart Launcher & Maintenance",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = palette.primary
+                    )
+                    Text(
+                        text = "Dossiers d'apps, profils, recherche vocale, économiseur, sauvegarde JSON et nettoyage sûr.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.textSecondary
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Button(
+                            onClick = onOpenSmartHub,
+                            colors = ButtonDefaults.buttonColors(containerColor = palette.primary, contentColor = palette.background),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).height(48.dp)
+                        ) {
+                            Text("Ouvrir Centre Smart", fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(
+                            onClick = onTriggerScreensaver,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).height(48.dp)
+                        ) {
+                            Text("Économiseur")
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = onReplayIntro,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).height(48.dp)
+                        ) {
+                            Text("Rejouer Intro 3D")
+                        }
+                        OutlinedButton(
+                            onClick = onClearWatchHistory,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).height(48.dp)
+                        ) {
+                            Text("Effacer historique")
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = onResetPreferences,
+                        border = BorderStroke(1.dp, palette.liveBadge.copy(alpha = 0.7f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.liveBadge),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().height(48.dp)
+                    ) {
+                        Text("Réinitialiser réglages (abonnements conservés)")
                     }
                 }
             }

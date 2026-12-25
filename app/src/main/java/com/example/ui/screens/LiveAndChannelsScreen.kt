@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -52,6 +53,12 @@ import coil.compose.AsyncImage
 import com.example.data.local.ChannelEntity
 import com.example.ui.components.CategoryFilterStrip
 import com.example.ui.components.ChannelRowItem
+import com.example.ui.components.Lili3DOrbIcon
+import com.example.ui.components.Lili3DPrismPanel
+import com.example.ui.components.Lili3DStageBanner
+import com.example.ui.components.LiliBackdrops
+import com.example.ui.components.LiliSearchField
+import com.example.ui.components.LiliSectionHeader
 import com.example.ui.components.liliFocusableCard
 import com.example.ui.theme.LiliDeviceType
 import com.example.ui.theme.LiliTheme
@@ -79,15 +86,30 @@ fun LiveAndChannelsScreen(
         listOf("Toutes") + channels.map { it.category }.distinct().sorted()
     }
     var selectedCategory by remember(channels) { mutableStateOf("Toutes") }
+    var selectedQuickFilter by remember(channels) { mutableStateOf("Tous") }
+    val quickFilters = remember {
+        listOf(
+            "Tous" to emptyList(),
+            "FR" to listOf("fr", "france", "french", "canal+", "tf1", "m6"),
+            "AR" to listOf("ar", "arab", "arabe", "mbc", "bein", "al jazeera", "rotana"),
+            "Sport" to listOf("sport", "foot", "bein", "rmc", "espn", "dazn", "eurosport"),
+            "Info" to listOf("news", "info", "actualit", "bfm", "cnews", "cnn", "bbc"),
+            "Cinéma" to listOf("cine", "ciné", "film", "movie", "hbo", "ocs", "canal"),
+            "Enfants" to listOf("kids", "enfant", "cartoon", "disney", "gulli", "nickelodeon", "boing")
+        )
+    }
 
-    val filteredChannels = remember(channels, selectedCategory, searchQuery) {
+    val filteredChannels = remember(channels, selectedCategory, selectedQuickFilter, searchQuery) {
+        val keywords = quickFilters.firstOrNull { it.first == selectedQuickFilter }?.second.orEmpty()
         channels.filter { ch ->
             val matchesCat = selectedCategory == "Toutes" || ch.category == selectedCategory
+            val haystack = "${ch.name} ${ch.category} ${ch.currentProgram}".lowercase()
+            val matchesQuick = keywords.isEmpty() || keywords.any { kw -> haystack.contains(kw) }
             val matchesSearch = searchQuery.isBlank() ||
                 ch.name.contains(searchQuery, ignoreCase = true) ||
                 ch.category.contains(searchQuery, ignoreCase = true) ||
                 ch.currentProgram.contains(searchQuery, ignoreCase = true)
-            matchesCat && matchesSearch
+            matchesCat && matchesQuick && matchesSearch
         }
     }
 
@@ -116,110 +138,102 @@ fun LiveAndChannelsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                LiliSectionHeader(
+                    icon = Icons.Rounded.LiveTv,
+                    title = title,
+                    subtitle = subtitle,
+                    countBadge = if (channels.isNotEmpty()) "${filteredChannels.size} chaînes" else null,
+                    modifier = Modifier.weight(1f)
+                )
+
+                if (channels.isNotEmpty()) {
+                    Spacer(Modifier.width(16.dp))
+                    LiliSearchField(
+                        query = searchQuery,
+                        onQueryChange = onSearchChange,
+                        placeholder = "Rechercher une chaîne...",
+                        testTag = "live_search_field",
+                        modifier = Modifier.widthIn(min = 260.dp, max = 360.dp)
+                    )
+                }
+            }
+        } else {
+            Lili3DStageBanner(
+                backdropRes = LiliBackdrops.sectionHeroRes(if (title == "Replay") "REPLAY" else "LIVE_TV"),
+                shape = RoundedCornerShape(24.dp),
+                accentTint = palette.liveBadge,
+                scrimStrength = 0.86f
+            ) {
                 Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.displayMedium,
-                            color = palette.textPrimary
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Lili3DOrbIcon(
+                                icon = if (title == "Replay") Icons.Rounded.History else Icons.Rounded.LiveTv,
+                                size = 40.dp,
+                                accentColor = if (title == "Replay") palette.primary else palette.liveBadge
+                            )
+                            Column {
+                                Text(
+                                    text = title,
+                                    style = MaterialTheme.typography.headlineLarge,
+                                    color = palette.primarySoft,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                         if (channels.isNotEmpty()) {
                             Surface(
-                                color = palette.primary.copy(alpha = 0.16f),
-                                shape = RoundedCornerShape(8.dp),
-                                border = BorderStroke(1.dp, palette.borderSubtle)
+                                color = palette.primary.copy(alpha = 0.22f),
+                                shape = RoundedCornerShape(99.dp),
+                                border = BorderStroke(0.8.dp, palette.primary.copy(alpha = 0.5f))
                             ) {
                                 Text(
-                                    text = "${filteredChannels.size} chaînes",
-                                    style = MaterialTheme.typography.labelMedium,
+                                    text = "${filteredChannels.size}",
+                                    style = MaterialTheme.typography.labelLarge,
                                     color = palette.primarySoft,
+                                    fontWeight = FontWeight.Bold,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                 )
                             }
                         }
                     }
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = palette.textSecondary
-                    )
-                }
-
-                if (channels.isNotEmpty()) {
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = onSearchChange,
-                        placeholder = { Text("Rechercher une chaîne...", color = palette.textSecondary) },
-                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = palette.primary) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = palette.primary,
-                            unfocusedBorderColor = palette.borderSubtle,
-                            focusedContainerColor = palette.surfaceGlass,
-                            unfocusedContainerColor = palette.surfaceGlass,
-                            focusedTextColor = palette.textPrimary,
-                            unfocusedTextColor = palette.textPrimary
-                        ),
-                        modifier = Modifier.widthIn(min = 280.dp, max = 360.dp)
-                    )
-                }
-            }
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.displayMedium,
-                        color = palette.textPrimary
-                    )
-                    if (channels.isNotEmpty()) {
-                        Surface(
-                            color = palette.primary.copy(alpha = 0.16f),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text(
-                                text = "${filteredChannels.size} chaînes",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = palette.primary,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-                }
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = palette.textSecondary
-                )
-                if (quickSwitchTabs.isNotEmpty()) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        quickSwitchTabs.forEach { (label, onClick) ->
-                            val active = label == title
-                            Surface(
-                                color = if (active) palette.primary else palette.surfaceGlass,
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.liliFocusableCard(
-                                    shape = RoundedCornerShape(10.dp),
-                                    onClick = onClick
-                                )
-                            ) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (active) palette.background else palette.textPrimary,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                                )
+                    if (quickSwitchTabs.isNotEmpty()) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            quickSwitchTabs.forEach { (label, onClick) ->
+                                val active = label == title
+                                Surface(
+                                    color = if (active) palette.primary else palette.background.copy(alpha = 0.65f),
+                                    shape = RoundedCornerShape(99.dp),
+                                    modifier = Modifier.liliFocusableCard(
+                                        shape = RoundedCornerShape(99.dp),
+                                        onClick = onClick
+                                    )
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (active) palette.background else palette.primarySoft,
+                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -227,22 +241,11 @@ fun LiveAndChannelsScreen(
             }
 
             if (channels.isNotEmpty()) {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = onSearchChange,
-                    placeholder = { Text("Rechercher une chaîne ou un programme...", color = palette.textSecondary) },
-                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = palette.primary) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = palette.primary,
-                        unfocusedBorderColor = palette.borderSubtle,
-                        focusedContainerColor = palette.surfaceGlass,
-                        unfocusedContainerColor = palette.surfaceGlass,
-                        focusedTextColor = palette.textPrimary,
-                        unfocusedTextColor = palette.textPrimary
-                    ),
-                    modifier = Modifier.fillMaxWidth()
+                LiliSearchField(
+                    query = searchQuery,
+                    onQueryChange = onSearchChange,
+                    placeholder = "Rechercher une chaîne ou un programme...",
+                    testTag = "live_search_field_compact"
                 )
             }
         }
@@ -254,6 +257,30 @@ fun LiveAndChannelsScreen(
                     selectedCategory = selectedCategory,
                     onSelectCategory = { selectedCategory = it }
                 )
+            }
+            if (channels.size >= 6) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(quickFilters, key = { "qf_${it.first}" }) { (label, _) ->
+                        val active = label == selectedQuickFilter
+                        Surface(
+                            color = if (active) palette.primary else palette.secondary.copy(alpha = 0.22f),
+                            shape = RoundedCornerShape(99.dp),
+                            modifier = Modifier.liliFocusableCard(
+                                shape = RoundedCornerShape(99.dp),
+                                unfocusedBorderColor = if (active) palette.primarySoft else palette.secondaryLight.copy(alpha = 0.32f),
+                                onClick = { selectedQuickFilter = label }
+                            )
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (active) palette.background else palette.primarySoft,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
+                }
             }
 
             if (isWideLayout) {
@@ -378,19 +405,11 @@ private fun LiveChannelSpotlightPane(
     modifier: Modifier = Modifier
 ) {
     val palette = LiliTheme.colors
-    Surface(
-        color = palette.surfaceGlass.copy(alpha = 0.78f),
-        shape = RoundedCornerShape(24.dp),
-        border = BorderStroke(
-            width = 1.dp,
-            brush = androidx.compose.ui.graphics.Brush.linearGradient(
-                listOf(
-                    palette.primary.copy(alpha = 0.65f),
-                    palette.borderSubtle.copy(alpha = 0.30f),
-                    palette.secondaryLight.copy(alpha = 0.45f)
-                )
-            )
-        ),
+    Lili3DStageBanner(
+        backdropRes = LiliBackdrops.sectionHeroRes(if (sectionTitle == "Replay") "REPLAY" else "LIVE_TV"),
+        shape = RoundedCornerShape(28.dp),
+        accentTint = if (sectionTitle == "Replay") palette.primary else palette.liveBadge,
+        scrimStrength = 0.88f,
         modifier = modifier
     ) {
         Column(
@@ -415,13 +434,15 @@ private fun LiveChannelSpotlightPane(
                             )
                         }
                         Surface(
-                            color = palette.primary.copy(alpha = 0.16f),
-                            shape = RoundedCornerShape(99.dp)
+                            color = palette.secondary.copy(alpha = 0.30f),
+                            shape = RoundedCornerShape(99.dp),
+                            border = BorderStroke(0.75.dp, palette.primary.copy(alpha = 0.5f))
                         ) {
                             Text(
                                 text = channel.qualityBadge,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = palette.primarySoft,
+                                fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
@@ -429,15 +450,20 @@ private fun LiveChannelSpotlightPane(
                     Text(
                         text = "#${channel.channelNumber.toString().padStart(2, '0')}",
                         style = MaterialTheme.typography.titleMedium,
-                        color = palette.primary
+                        color = palette.primarySoft
                     )
                 }
 
                 Surface(
-                    color = palette.surfaceVariant.copy(alpha = 0.7f),
-                    shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(1.dp, palette.borderSubtle),
-                    modifier = Modifier.size(88.dp)
+                    color = palette.secondary.copy(alpha = 0.22f),
+                    shape = RoundedCornerShape(20.dp),
+                    border = BorderStroke(
+                        1.1.dp,
+                        androidx.compose.ui.graphics.Brush.linearGradient(
+                            listOf(palette.primary.copy(alpha = 0.55f), palette.secondaryLight.copy(alpha = 0.4f))
+                        )
+                    ),
+                    modifier = Modifier.size(92.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         if (channel.logoUrl.isNotBlank()) {

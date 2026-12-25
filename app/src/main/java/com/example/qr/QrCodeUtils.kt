@@ -129,21 +129,17 @@ object QrCodeUtils {
             }
         }
 
-        // 3. Direct HTTP/HTTPS URL (M3U / M3U8 or Xtream get.php URL)
+        // 3. Direct HTTP/HTTPS URL (M3U / M3U8 or Xtream get.php / player_api.php / xmltv.php URL)
         if (text.startsWith("http://", ignoreCase = true) || text.startsWith("https://", ignoreCase = true)) {
             val uri = runCatching { URI(text) }.getOrNull() ?: return null
-            val params = parseQueryParams(uri.rawQuery.orEmpty())
-            val user = params["username"]
-            val pass = params["password"]
-            if (!user.isNullOrBlank() && !pass.isNullOrBlank() && text.contains("get.php")) {
-                val portPart = if (uri.port > 0) ":${uri.port}" else ""
-                val base = "${uri.scheme}://${uri.host}$portPart"
+            val xtreamCreds = com.example.data.iptv.XtreamClient.extractCredentialsFromUrl(text)
+            if (xtreamCreds != null) {
                 return SubscriptionDraft(
                     name = uri.host ?: "Xtream QR",
                     type = "XTREAM",
-                    serverUrl = base,
-                    username = user,
-                    password = pass
+                    serverUrl = xtreamCreds.baseUrl,
+                    username = xtreamCreds.username,
+                    password = xtreamCreds.password
                 )
             }
             val type = if (text.contains(".m3u8", ignoreCase = true)) "M3U8" else "M3U"

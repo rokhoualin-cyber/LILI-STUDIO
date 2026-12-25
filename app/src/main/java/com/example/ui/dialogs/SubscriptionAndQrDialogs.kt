@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.QrCodeScanner
+import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -74,6 +75,7 @@ import com.example.data.model.SubscriptionDraft
 import com.example.data.model.SubscriptionType
 import com.example.qr.LocalQrOnboardingServer
 import com.example.qr.QrCodeUtils
+import com.example.ui.components.Lili3DOrbIcon
 import com.example.ui.components.liliFocusableCard
 import com.example.ui.theme.LiliTheme
 import java.util.concurrent.Executors
@@ -108,8 +110,13 @@ fun AddSubscriptionDialog(
     ) {
         Surface(
             color = palette.surface,
-            shape = RoundedCornerShape(24.dp),
-            border = BorderStroke(1.dp, palette.borderSubtle),
+            shape = RoundedCornerShape(28.dp),
+            border = BorderStroke(
+                1.1.dp,
+                androidx.compose.ui.graphics.Brush.linearGradient(
+                    listOf(palette.primary.copy(alpha = 0.72f), palette.secondaryLight.copy(alpha = 0.45f), palette.textSecondary.copy(alpha = 0.30f))
+                )
+            ),
             modifier = Modifier
                 .padding(18.dp)
                 .widthIn(max = 560.dp)
@@ -126,11 +133,23 @@ fun AddSubscriptionDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = if (initialSubscription != null) "Modifier l'abonnement" else "Ajouter un abonnement",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = palette.primary
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Lili3DOrbIcon(
+                            icon = Icons.Rounded.Tv,
+                            size = 42.dp,
+                            accentColor = palette.primary
+                        )
+                        Text(
+                            text = if (initialSubscription != null) "Modifier l'abonnement" else "Ajouter un abonnement",
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = palette.primarySoft,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                     IconButton(onClick = onDismiss) {
                         Icon(Icons.Rounded.Close, contentDescription = "Fermer", tint = palette.textPrimary)
                     }
@@ -183,12 +202,13 @@ fun AddSubscriptionDialog(
                     SubscriptionType.entries.forEach { type ->
                         val active = type == selectedType
                         Surface(
-                            color = if (active) palette.primary else palette.background,
-                            shape = RoundedCornerShape(10.dp),
+                            color = if (active) palette.primary else palette.secondary.copy(alpha = 0.22f),
+                            shape = RoundedCornerShape(99.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .liliFocusableCard(
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = RoundedCornerShape(99.dp),
+                                    unfocusedBorderColor = if (active) palette.primarySoft else palette.secondaryLight.copy(alpha = 0.32f),
                                     onClick = { selectedType = type }
                                 )
                         ) {
@@ -201,9 +221,10 @@ fun AddSubscriptionDialog(
                                     SubscriptionType.OTHER -> "OTT / STB"
                                 },
                                 style = MaterialTheme.typography.labelLarge,
-                                color = if (active) palette.background else palette.textPrimary,
+                                color = if (active) palette.background else palette.primarySoft,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                 textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(vertical = 10.dp)
+                                modifier = Modifier.padding(vertical = 11.dp)
                             )
                         }
                     }
@@ -394,8 +415,13 @@ fun QrOnboardingDialog(
     ) {
         Surface(
             color = palette.surface,
-            shape = RoundedCornerShape(24.dp),
-            border = BorderStroke(1.dp, palette.borderSubtle),
+            shape = RoundedCornerShape(28.dp),
+            border = BorderStroke(
+                1.1.dp,
+                androidx.compose.ui.graphics.Brush.linearGradient(
+                    listOf(palette.primary.copy(alpha = 0.72f), palette.secondaryLight.copy(alpha = 0.45f), palette.textSecondary.copy(alpha = 0.30f))
+                )
+            ),
             modifier = Modifier
                 .padding(18.dp)
                 .widthIn(max = 520.dp)
@@ -507,8 +533,13 @@ fun ShareSubscriptionQrDialog(
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             color = palette.surface,
-            shape = RoundedCornerShape(24.dp),
-            border = BorderStroke(1.dp, palette.borderSubtle)
+            shape = RoundedCornerShape(28.dp),
+            border = BorderStroke(
+                1.1.dp,
+                androidx.compose.ui.graphics.Brush.linearGradient(
+                    listOf(palette.primary.copy(alpha = 0.72f), palette.secondaryLight.copy(alpha = 0.45f))
+                )
+            )
         ) {
             Column(
                 modifier = Modifier.padding(24.dp),
@@ -866,8 +897,13 @@ fun UpdateAvailableDialog(
     Dialog(onDismissRequest = { if (downloadProgress == null) onDismiss() }) {
         Surface(
             color = palette.surface,
-            shape = RoundedCornerShape(24.dp),
-            border = BorderStroke(1.2.dp, palette.primary),
+            shape = RoundedCornerShape(28.dp),
+            border = BorderStroke(
+                1.2.dp,
+                androidx.compose.ui.graphics.Brush.linearGradient(
+                    listOf(palette.primary, palette.secondaryLight.copy(alpha = 0.65f))
+                )
+            ),
             modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth()
         ) {
             Column(

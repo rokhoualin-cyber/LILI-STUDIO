@@ -45,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.data.local.ChannelEntity
 import com.example.data.local.VodItemEntity
 import com.example.data.remote.NewsArticleItem
@@ -53,6 +54,11 @@ import com.example.data.remote.SportMatchItem
 import com.example.data.remote.SportStandingRow
 import com.example.ui.components.ChannelRowItem
 import com.example.ui.components.CinemaPosterCard
+import com.example.ui.components.Lili3DMetricTile
+import com.example.ui.components.Lili3DOrbIcon
+import com.example.ui.components.Lili3DPrismPanel
+import com.example.ui.components.Lili3DStageBanner
+import com.example.ui.components.LiliSectionHeader
 import com.example.ui.components.liliFocusableCard
 import com.example.ui.theme.LiliDeviceType
 import com.example.ui.theme.LiliTheme
@@ -84,7 +90,9 @@ fun SportScreen(
             SportLeagueOption("4328", "Premier League"),
             SportLeagueOption("4335", "La Liga"),
             SportLeagueOption("4332", "Serie A"),
-            SportLeagueOption("4480", "Champions League")
+            SportLeagueOption("4331", "Bundesliga"),
+            SportLeagueOption("4480", "Champions League"),
+            SportLeagueOption("4481", "Europa League")
         )
     }
     val subTabs = listOf("Matchs & Scores", "Classements", "Actualités Sport", "Chaînes Direct", "Docs Sport")
@@ -138,30 +146,77 @@ fun SportScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Lili3DStageBanner(
+                backdropRes = R.drawable.bg3d_sport,
+                shape = RoundedCornerShape(28.dp),
+                accentTint = palette.liveBadge,
+                scrimStrength = 0.84f
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "SPORT",
-                        style = MaterialTheme.typography.displayMedium,
-                        color = palette.primary
-                    )
-                    Text(
-                        text = "Matchs en cours et à venir, résultats, classements, actualités et chaînes sport.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = palette.textSecondary
-                    )
-                }
-                OutlinedButton(
-                    onClick = { loadSportData() },
-                    border = BorderStroke(1.dp, palette.primary.copy(alpha = 0.6f))
+                Column(
+                    modifier = Modifier.padding(if (isTv) 26.dp else 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = "Actualiser", tint = palette.primary)
-                    Spacer(Modifier.width(6.dp))
-                    Text("Actualiser", color = palette.primary)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Lili3DOrbIcon(
+                                icon = Icons.Rounded.SportsSoccer,
+                                size = if (isTv) 52.dp else 44.dp,
+                                accentColor = palette.liveBadge
+                            )
+                            Column {
+                                Text(
+                                    text = "ARENA SPORT 3D",
+                                    style = if (isTv) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineMedium,
+                                    color = palette.primarySoft,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Matchs en direct, scores, classements & chaînes HD",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = palette.textSecondary,
+                                    maxLines = 2
+                                )
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = { loadSportData() },
+                            border = BorderStroke(1.dp, palette.primary.copy(alpha = 0.6f))
+                        ) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = "Actualiser", tint = palette.primary)
+                            if (isWideLayout) {
+                                Spacer(Modifier.width(6.dp))
+                                Text("Actualiser", color = palette.primarySoft)
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Lili3DMetricTile(
+                            label = "Chaînes Direct",
+                            value = "${sportChannels.size}",
+                            icon = Icons.Rounded.LiveTv,
+                            accentColor = palette.liveBadge,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Lili3DMetricTile(
+                            label = "Matchs",
+                            value = "${upcomingMatches.size + recentMatches.size}",
+                            icon = Icons.Rounded.SportsSoccer,
+                            accentColor = palette.primary,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
         }
@@ -377,13 +432,13 @@ fun SportScreen(
 @Composable
 private fun SportMatchCard(match: SportMatchItem) {
     val palette = LiliTheme.colors
-    Surface(
-        color = palette.surfaceGlass,
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(0.9.dp, palette.borderSubtle),
+    Lili3DPrismPanel(
+        shape = RoundedCornerShape(18.dp),
+        accentColor = palette.liveBadge,
+        elevation = 8.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(match.league, style = MaterialTheme.typography.labelSmall, color = palette.primary)
                 Text("${match.dateText} ${match.timeText}", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)

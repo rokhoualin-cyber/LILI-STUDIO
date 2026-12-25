@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.data.smart.WeatherSnapshot
 import com.example.ui.theme.LiliTheme
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -50,6 +51,7 @@ enum class NetworkStatusKind(val labelFr: String) {
 @Composable
 fun TopSystemStatusPill(
     compact: Boolean = false,
+    weather: WeatherSnapshot? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -109,9 +111,9 @@ fun TopSystemStatusPill(
     }
 
     Surface(
-        color = palette.surfaceGlass.copy(alpha = 0.78f),
+        color = palette.surfaceGlassElevated.copy(alpha = 0.84f),
         shape = RoundedCornerShape(99.dp),
-        border = BorderStroke(0.9.dp, palette.borderSubtle.copy(alpha = 0.55f)),
+        border = BorderStroke(0.85.dp, palette.textSecondary.copy(alpha = 0.28f)),
         modifier = modifier.testTag("top_status_clock_wifi")
     ) {
         Row(
@@ -152,12 +154,30 @@ fun TopSystemStatusPill(
                     fontWeight = FontWeight.Bold
                 )
             }
+            if (!compact) {
+                Text(
+                    text = formatShortDate(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.textSecondary
+                )
+                if (weather != null) {
+                    Text(
+                        text = "${weather.tempCelsius}°C",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.primarySoft,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
         }
     }
 }
 
 private fun formatCurrentClock(): String =
     SimpleDateFormat("HH:mm", Locale.FRANCE).format(Date())
+
+private fun formatShortDate(): String =
+    SimpleDateFormat("dd MMM", Locale.FRANCE).format(Date())
 
 fun readNetworkStatus(context: Context): NetworkStatusKind {
     return runCatching {

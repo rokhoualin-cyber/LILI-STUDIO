@@ -64,16 +64,19 @@ data class StreamingPlatformSpec(
 object StreamingPlatformsCatalog {
     val platforms: List<StreamingPlatformSpec> = listOf(
         StreamingPlatformSpec("netflix", "Netflix", "N", 0xFFE50914, "Séries & Films originaux dans vos sources", listOf("netflix", "nf")),
-        StreamingPlatformSpec("prime", "Prime Video", "P", 0xFF00A8E1, "Catalogue Amazon & Originals dans vos sources", listOf("prime", "amazon")),
-        StreamingPlatformSpec("disney", "Disney+", "D+", 0xFF113CCF, "Disney, Pixar, Marvel & Star Wars", listOf("disney", "pixar", "marvel")),
-        StreamingPlatformSpec("shahid", "Shahid", "SH", 0xFF00C78C, "Séries arabes & créations Shahid VIP", listOf("shahid", "mbc")),
-        StreamingPlatformSpec("apple", "Apple TV+", "TV+", 0xFF94A3B8, "Créations Apple Originals 4K HDR", listOf("apple", "apple tv")),
+        StreamingPlatformSpec("prime", "Prime Video", "prime", 0xFF00A8E1, "Catalogue Amazon & Originals dans vos sources", listOf("prime", "amazon")),
+        StreamingPlatformSpec("disney", "Disney+", "D+", 0xFF2563EB, "Disney, Pixar, Marvel & Star Wars", listOf("disney", "pixar", "marvel")),
+        StreamingPlatformSpec("shahid", "Shahid", "SHAHID", 0xFF00C78C, "Séries arabes & créations Shahid VIP", listOf("shahid", "mbc")),
+        StreamingPlatformSpec("starzplay", "STARZPLAY", "STARZ", 0xFFE2E8F0, "Cinéma, séries & sports STARZPLAY", listOf("starz", "starzplay")),
+        StreamingPlatformSpec("osnplus", "OSN+", "OSN+", 0xFFE11D48, "Séries & films OSN+ dans vos sources", listOf("osn", "osn+")),
+        StreamingPlatformSpec("tod", "TOD", "TOD", 0xFF38BDF8, "Sport & divertissement TOD dans vos sources", listOf("tod", "bein")),
+        StreamingPlatformSpec("crunchyroll", "Crunchyroll", "CR", 0xFFF47521, "Anime & simulcasts japonais", listOf("crunchy", "anime", "manga")),
+        StreamingPlatformSpec("apple", "Apple TV+", "TV+", 0xFFCBD5E1, "Créations Apple Originals 4K HDR", listOf("apple", "apple tv")),
         StreamingPlatformSpec("youtube", "YouTube", "YT", 0xFFFF0033, "Chaînes et flux vidéo dans vos listes", listOf("youtube", "yt")),
-        StreamingPlatformSpec("max", "Max", "MAX", 0xFF2563EB, "HBO, Warner & Max dans vos abonnements", listOf("max", "hbo")),
+        StreamingPlatformSpec("max", "Max", "MAX", 0xFF3B82F6, "HBO, Warner & Max dans vos abonnements", listOf("max", "hbo")),
         StreamingPlatformSpec("paramount", "Paramount+", "P+", 0xFF0064FF, "Studios Paramount & blockbusters", listOf("paramount", "showtime")),
         StreamingPlatformSpec("hulu", "Hulu", "HU", 0xFF1CE783, "Séries & divertissement US", listOf("hulu")),
-        StreamingPlatformSpec("peacock", "Peacock", "PK", 0xFFF59E0B, "NBCUniversal & programmes live", listOf("peacock", "nbc")),
-        StreamingPlatformSpec("crunchyroll", "Crunchyroll", "CR", 0xFFF47521, "Anime & simulcasts japonais", listOf("crunchy", "anime", "manga"))
+        StreamingPlatformSpec("peacock", "Peacock", "PK", 0xFFF59E0B, "NBCUniversal & programmes live", listOf("peacock", "nbc"))
     )
 
     fun matchVodForPlatform(platform: StreamingPlatformSpec, vod: List<VodItemEntity>): List<VodItemEntity> {
@@ -134,59 +137,36 @@ fun StreamingPlatformsRow(
                     StreamingPlatformsCatalog.countMatchesForPlatform(platform, vodItems, channels)
                 }
                 Surface(
-                    color = palette.surfaceGlass.copy(alpha = 0.85f),
-                    shape = RoundedCornerShape(16.dp),
+                    color = Color.Transparent,
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
-                        .width(if (isTv) 168.dp else 136.dp)
                         .liliFocusableCard(
-                            shape = RoundedCornerShape(16.dp),
-                            focusedScale = if (isTv) 1.07f else 1.02f,
-                            unfocusedBorderColor = accent.copy(alpha = 0.45f),
+                            shape = RoundedCornerShape(14.dp),
+                            focusedScale = if (isTv) 1.09f else 1.03f,
+                            unfocusedBorderColor = Color.Transparent,
                             onClick = { onSelectPlatform(platform) }
                         )
                         .testTag("platform_card_${platform.id}")
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(accent.copy(alpha = 0.18f), Color.Transparent)
-                                )
-                            )
-                            .padding(horizontal = 12.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    Column(
+                        modifier = Modifier.padding(horizontal = if (isTv) 18.dp else 14.dp, vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        Surface(
+                        Text(
+                            text = platform.name.uppercase(),
                             color = accent,
-                            shape = CircleShape,
-                            modifier = Modifier.size(if (isTv) 38.dp else 32.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = platform.badgeText,
-                                    color = Color.White,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = if (platform.badgeText.length > 2) 10.sp else 13.sp
-                                )
-                            }
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = platform.name,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = palette.primarySoft,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = if (matchedCount > 0) "$matchedCount source(s)" else "Via sources",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = palette.textSecondary,
-                                maxLines = 1
-                            )
-                        }
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 1.1.sp,
+                            fontSize = if (isTv) 19.sp else 15.sp,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = if (matchedCount > 0) "$matchedCount titre(s)" else "Via vos sources",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.textSecondary,
+                            maxLines = 1
+                        )
                     }
                 }
             }

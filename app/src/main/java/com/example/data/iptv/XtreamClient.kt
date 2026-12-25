@@ -54,6 +54,12 @@ data class XtreamAccountDecision(
     val rejectionReason: String? = null
 )
 
+data class XtreamUrlCredentials(
+    val baseUrl: String,
+    val username: String,
+    val password: String
+)
+
 class XtreamClient(private val httpClient: OkHttpClient) {
 
     private val json = Json {
@@ -69,6 +75,35 @@ class XtreamClient(private val httpClient: OkHttpClient) {
         private val RETRYABLE_HTTP_CODES = setOf(408, 429, 502, 503, 504)
         private val INVALID_STATUS_VALUES = setOf("banned", "disabled", "suspended", "blocked", "invalid", "unauthorized")
         private val MISSING_EXPIRY_TOKENS = setOf("", "null", "0", "-1", "unlimited", "never", "none", "n/a", "na", "false")
+
+        /**
+         * Extracts Xtream Codes credentials (baseUrl, username, password) from a direct
+         * get.php, player_api.php, or xmltv.php playlist URL.
+         */
+        fun extractCredentialsFromUrl(rawUrl: String): XtreamUrlCredentials? {
+            val trimmed = rawUrl.trim()
+            if (!trimmed.startsWith("http://", ignoreCase = true) &&
+                !trimmed.startsWith("https://", ignoreCase = true)
+            ) return null
+            val httpUrl = trimmed.toHttpUrlOrNull() ?: return null
+            val path = httpUrl.encodedPath.trimEnd('/')
+            val matchedSuffix = listOf("/get.php", "/player_api.php", "/xmltv.php")
+                .firstOrNull { path.endsWith(it, ignoreCase = true) }
+                ?: return null
+            val username = httpUrl.queryParameter("username")?.trim().orEmpty()
+            val password = httpUrl.queryParameter("password")?.trim().orEmpty()
+            if (username.isEmpty() || password.isEmpty()) return null
+            val basePath = path.substring(0, path.length - matchedSuffix.length).trimEnd('/')
+            val portPart = if ((httpUrl.scheme == "http" && httpUrl.port == 80) ||
+                (httpUrl.scheme == "https" && httpUrl.port == 443)
+            ) {
+                ""
+            } else {
+                ":${httpUrl.port}"
+            }
+            val baseUrl = "${httpUrl.scheme}://${httpUrl.host}$portPart$basePath".trimEnd('/')
+            return XtreamUrlCredentials(baseUrl = baseUrl, username = username, password = password)
+        }
 
         /**
          * Subscription acceptance rule:

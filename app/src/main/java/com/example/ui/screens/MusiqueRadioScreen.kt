@@ -1,6 +1,13 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -42,13 +50,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Brush
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
 import com.example.data.local.ChannelEntity
+import com.example.ui.components.Lili3DOrbIcon
+import com.example.ui.components.Lili3DPrismPanel
+import com.example.ui.components.Lili3DStageBanner
+import com.example.ui.components.LiliSectionHeader
 import com.example.ui.components.liliFocusableCard
+import com.example.ui.components.rememberIsAppResumed
 import com.example.ui.player.LiliAudioPlayerController
 import com.example.ui.theme.LiliDeviceType
 import com.example.ui.theme.LiliTheme
 import com.example.ui.theme.LocalLiliDeviceType
+import kotlin.math.abs
+import kotlin.math.sin
 
 data class RadioStationItem(
     val id: String,
@@ -115,21 +132,70 @@ fun MusiqueRadioScreen(
             .padding(horizontal = padH, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text("MUSIQUE & RADIO", style = MaterialTheme.typography.displayMedium, color = palette.primary)
-        Text(
-            text = "Stations radio en direct et flux musicaux avec reconnexion automatique.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = palette.textSecondary
+        LiliSectionHeader(
+            icon = Icons.Rounded.Radio,
+            title = "MUSIQUE & RADIO",
+            subtitle = "Stations radio en direct et flux musicaux avec reconnexion automatique.",
+            countBadge = "${stations.size} stations"
         )
 
-        // Active Audio Player Console
-        Surface(
-            color = palette.surface.copy(alpha = 0.88f),
-            shape = RoundedCornerShape(20.dp),
-            border = BorderStroke(1.2.dp, palette.primary.copy(alpha = 0.65f)),
-            modifier = Modifier.fillMaxWidth()
+        val isAppResumed by rememberIsAppResumed()
+        val animateEq = audioState.isPlaying && isAppResumed
+        val eqPhase = if (animateEq) {
+            val transition = rememberInfiniteTransition(label = "lili_eq")
+            val p by transition.animateFloat(
+                initialValue = 0f,
+                targetValue = (Math.PI * 2.0).toFloat(),
+                animationSpec = infiniteRepeatable(
+                    animation = tween(1400, easing = LinearEasing),
+                    repeatMode = RepeatMode.Restart
+                ),
+                label = "eq_phase"
+            )
+            p
+        } else 0f
+
+        // 3D Acoustic Concert Stage Player Console
+        Lili3DStageBanner(
+            backdropRes = R.drawable.bg3d_music,
+            shape = RoundedCornerShape(28.dp),
+            accentTint = palette.secondaryLight,
+            scrimStrength = 0.85f
         ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(modifier = Modifier.padding(if (isTv) 22.dp else 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "STUDIO ACOUSTIQUE 3D",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.primarySoft,
+                        fontWeight = FontWeight.Bold
+                    )
+                    // Minimalist animated equalizer bars
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.Bottom,
+                        modifier = Modifier.height(22.dp)
+                    ) {
+                        repeat(7) { barIdx ->
+                            val frac = if (animateEq) {
+                                (0.28f + 0.72f * abs(sin(eqPhase + barIdx * 0.75f))).coerceIn(0.25f, 1f)
+                            } else 0.25f + (barIdx % 3) * 0.14f
+                            Box(
+                                modifier = Modifier
+                                    .width(4.dp)
+                                    .height((22f * frac).dp)
+                                    .background(
+                                        Brush.verticalGradient(listOf(palette.primarySoft, palette.primary, palette.secondaryLight)),
+                                        RoundedCornerShape(2.dp)
+                                    )
+                            )
+                        }
+                    }
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,

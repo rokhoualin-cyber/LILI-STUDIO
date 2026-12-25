@@ -23,6 +23,17 @@ import okhttp3.OkHttpClient
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
+data class SubscriptionSyncProgress(
+    val isActive: Boolean = false,
+    val stageLabel: String = "",
+    val channelsLoaded: Int = 0,
+    val moviesLoaded: Int = 0,
+    val seriesLoaded: Int = 0,
+    val liveError: String? = null,
+    val moviesError: String? = null,
+    val seriesError: String? = null
+)
+
 class IptvRepository(
     private val db: Lili8kDatabase,
     private val httpClient: OkHttpClient = defaultHttpClient()

@@ -35,11 +35,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.data.local.ChannelEntity
 import com.example.data.local.VodItemEntity
 import com.example.ui.components.CategoryFilterStrip
 import com.example.ui.components.ChannelRowItem
 import com.example.ui.components.CinemaPosterCard
+import com.example.ui.components.Lili3DMetricTile
+import com.example.ui.components.Lili3DOrbIcon
+import com.example.ui.components.Lili3DStageBanner
+import com.example.ui.components.LiliSearchField
+import com.example.ui.components.LiliSectionHeader
 import com.example.ui.components.liliFocusableCard
 import com.example.ui.theme.LiliDeviceType
 import com.example.ui.theme.LiliTheme
@@ -93,29 +99,47 @@ fun DocumentairesScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            Text("DOCUMENTAIRES", style = MaterialTheme.typography.displayMedium, color = palette.primary)
-            Text(
-                text = "Nature, sciences, espace, histoire et découvertes issus de vos sources.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = palette.textSecondary
-            )
-            Spacer(Modifier.height(10.dp))
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = { Text("Rechercher un documentaire ou thème...", color = palette.textSecondary) },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = palette.primary) },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = palette.primary,
-                    unfocusedBorderColor = palette.borderSubtle,
-                    focusedContainerColor = palette.surfaceGlass,
-                    unfocusedContainerColor = palette.surfaceGlass,
-                    focusedTextColor = palette.primarySoft,
-                    unfocusedTextColor = palette.primarySoft
-                ),
-                modifier = Modifier.fillMaxWidth()
+            Lili3DStageBanner(
+                backdropRes = R.drawable.bg3d_doc,
+                shape = RoundedCornerShape(28.dp),
+                accentTint = palette.secondaryLight,
+                scrimStrength = 0.84f
+            ) {
+                Column(
+                    modifier = Modifier.padding(if (isTv) 24.dp else 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Lili3DOrbIcon(icon = Icons.Rounded.Public, size = if (isTv) 50.dp else 42.dp, accentColor = palette.secondaryLight)
+                        Column {
+                            Text(
+                                text = "DOCUMENTAIRES & SAVOIR",
+                                style = if (isTv) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineMedium,
+                                color = palette.primarySoft,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                            )
+                            Text(
+                                text = "Nature, sciences, espace, histoire et découvertes.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = palette.textSecondary
+                            )
+                        }
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Lili3DMetricTile(label = "Films Docs", value = "${matchedVod.size}", icon = Icons.Rounded.PlayArrow, accentColor = palette.primary, modifier = Modifier.weight(1f))
+                        Lili3DMetricTile(label = "Chaînes", value = "${matchedChannels.size}", icon = Icons.Rounded.Public, accentColor = palette.secondaryLight, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            LiliSearchField(
+                query = query,
+                onQueryChange = { query = it },
+                placeholder = "Rechercher un documentaire ou thème...",
+                testTag = "docs_search_field"
             )
         }
 

@@ -41,18 +41,18 @@ import com.example.ui.theme.SoftBlueFocusGlow
  */
 fun Modifier.liliFocusableCard(
     shape: Shape = RoundedCornerShape(16.dp),
-    focusedScale: Float = 1.055f,
+    focusedScale: Float = 1.045f,
     unfocusedBorderColor: Color? = null,
     focusedBorderColor: Color? = null,
-    borderWidth: Dp = 1.8.dp,
+    borderWidth: Dp = 1.6.dp,
     onFocused: (() -> Unit)? = null,
     onClick: () -> Unit
 ): Modifier = composed {
     val palette = LiliTheme.colors
     val deviceType = LocalLiliDeviceType.current
     val isTvOrTablet = deviceType != LiliDeviceType.PHONE
-    val resolvedUnfocused = unfocusedBorderColor ?: palette.borderSubtle.copy(alpha = 0.28f)
-    val resolvedFocused = focusedBorderColor ?: if (isTvOrTablet) SoftBlueFocusBorder else palette.primarySoft
+    val resolvedUnfocused = unfocusedBorderColor ?: palette.textSecondary.copy(alpha = 0.14f)
+    val resolvedFocused = focusedBorderColor ?: palette.primary
 
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
@@ -81,23 +81,29 @@ fun Modifier.liliFocusableCard(
         label = "tv_focus_border"
     )
     val overlayColor by animateColorAsState(
-        targetValue = if (isFocused && isTvOrTablet) SoftBlueFocusFill else Color.Transparent,
+        targetValue = if (isFocused) {
+            if (isTvOrTablet) palette.primary.copy(alpha = 0.10f) else Color.Transparent
+        } else Color.Transparent,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "tv_focus_fill"
     )
     val animatedElevation by animateDpAsState(
-        targetValue = if (isFocused) 18.dp else 0.dp,
+        targetValue = if (isFocused) 14.dp else 0.dp,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "tv_focus_elevation"
     )
 
-    val glowColor = if (isTvOrTablet) SoftBlueFocusGlow else palette.primary
+    val glowColor = if (isTvOrTablet) palette.secondary.copy(alpha = 0.58f) else palette.secondary.copy(alpha = 0.45f)
     val borderBrush = if (isFocused) {
-        if (isTvOrTablet) {
-            Brush.linearGradient(listOf(SoftBlueFocusBorder, palette.secondaryLight, SoftBlueFocusBorder))
-        } else {
-            Brush.linearGradient(listOf(palette.primarySoft, palette.primary, palette.secondaryLight))
-        }
+        Brush.linearGradient(
+            listOf(
+                palette.primarySoft,
+                palette.secondaryLight,
+                palette.primary,
+                palette.textSecondary.copy(alpha = 0.85f),
+                palette.secondary
+            )
+        )
     } else {
         Brush.linearGradient(listOf(borderColor, borderColor))
     }
@@ -111,13 +117,13 @@ fun Modifier.liliFocusableCard(
             elevation = animatedElevation,
             shape = shape,
             ambientColor = glowColor,
-            spotColor = glowColor
+            spotColor = palette.primary.copy(alpha = 0.52f)
         )
         .clip(shape)
         .background(overlayColor, shape)
         .border(
             BorderStroke(
-                width = if (isFocused) borderWidth + 0.9.dp else 0.9.dp,
+                width = if (isFocused) borderWidth + 0.6.dp else 0.8.dp,
                 brush = borderBrush
             ),
             shape

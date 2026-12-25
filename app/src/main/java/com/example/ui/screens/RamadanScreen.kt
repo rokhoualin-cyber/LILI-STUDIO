@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.example.R
 import com.example.data.local.ChannelEntity
 import com.example.data.local.VodItemEntity
 import com.example.data.preferences.UserSettings
@@ -53,6 +54,10 @@ import com.example.data.remote.CityCoordinates
 import com.example.data.remote.IslamicAndRamadanService
 import com.example.data.remote.PrayerTimingsDay
 import com.example.ui.components.ChannelRowItem
+import com.example.ui.components.Lili3DOrbIcon
+import com.example.ui.components.Lili3DPrismPanel
+import com.example.ui.components.Lili3DStageBanner
+import com.example.ui.components.LiliSectionHeader
 import com.example.ui.theme.LiliDeviceType
 import com.example.ui.theme.LiliTheme
 import com.example.ui.theme.LocalLiliDeviceType
@@ -131,11 +136,10 @@ fun RamadanScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            Text("RAMADAN — فضاء رمضان المبارك", style = MaterialTheme.typography.displayMedium, color = palette.primary)
-            Text(
-                text = "إمساكية رمضان حسب المدينة، مواقيت الإمساك والإفطار، العدّاد التنازلي، الأذكار والبرامج الرمضانية.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = palette.textSecondary
+            LiliSectionHeader(
+                icon = Icons.Rounded.NightlightRound,
+                title = "RAMADAN — فضاء رمضان المبارك",
+                subtitle = "إمساكية رمضان حسب المدينة، مواقيت الإمساك والإفطار، العدّاد التنازلي، الأذكار والبرامج الرمضانية."
             )
         }
 
@@ -143,20 +147,22 @@ fun RamadanScreen(
             CitySelectorRow(selectedCity = cityCoords, onSelectCity = onSelectCity)
         }
 
-        // Countdown & Imsak/Iftar Hero Card
+        // 3D Crescent Lantern Terrace Countdown Monument
         item {
-            Surface(
-                color = palette.surface.copy(alpha = 0.90f),
-                shape = RoundedCornerShape(22.dp),
-                border = BorderStroke(1.3.dp, palette.primary),
-                modifier = Modifier.fillMaxWidth()
+            Lili3DStageBanner(
+                backdropRes = R.drawable.bg3d_ramadan,
+                shape = RoundedCornerShape(30.dp),
+                accentTint = palette.primary,
+                scrimStrength = 0.84f
             ) {
                 Column(
-                    modifier = Modifier.padding(20.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(if (isTv) 28.dp else 20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Icon(Icons.Rounded.NightlightRound, contentDescription = null, tint = palette.primary, modifier = Modifier.size(34.dp))
+                    Lili3DOrbIcon(icon = Icons.Rounded.NightlightRound, size = 56.dp, circular = true, accentColor = palette.primary)
                     Text(countdownPair.first, style = MaterialTheme.typography.titleMedium, color = palette.primarySoft)
                     Text(
                         text = countdownPair.second,
@@ -166,30 +172,38 @@ fun RamadanScreen(
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("الإمساك", style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
-                            Text(todayTimings.imsak, style = MaterialTheme.typography.titleLarge, color = palette.primary, fontWeight = FontWeight.Bold)
-                        }
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("الفجر", style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
-                            Text(todayTimings.fajr, style = MaterialTheme.typography.titleLarge, color = palette.primarySoft, fontWeight = FontWeight.Bold)
-                        }
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("المغرب (الإفطار)", style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
-                            Text(todayTimings.maghrib, style = MaterialTheme.typography.titleLarge, color = palette.primary, fontWeight = FontWeight.Bold)
-                        }
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("العشاء", style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
-                            Text(todayTimings.isha, style = MaterialTheme.typography.titleLarge, color = palette.primarySoft, fontWeight = FontWeight.Bold)
+                        listOf(
+                            "الإمساك" to todayTimings.imsak,
+                            "الفجر" to todayTimings.fajr,
+                            "الإفطار" to todayTimings.maghrib,
+                            "العشاء" to todayTimings.isha
+                        ).forEach { (label, value) ->
+                            Lili3DPrismPanel(
+                                shape = RoundedCornerShape(18.dp),
+                                accentColor = palette.primary,
+                                elevation = 8.dp,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 10.dp, horizontal = 6.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(label, style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+                                    Text(value, style = MaterialTheme.typography.titleMedium, color = palette.primarySoft, fontWeight = FontWeight.Bold)
+                                }
+                            }
                         }
                     }
 
                     Button(
                         onClick = onOpenQuran,
                         colors = ButtonDefaults.buttonColors(containerColor = palette.primary, contentColor = palette.background),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(99.dp),
+                        modifier = Modifier.height(48.dp)
                     ) {
                         Icon(Icons.Rounded.MenuBook, contentDescription = null)
                         Spacer(Modifier.width(6.dp))

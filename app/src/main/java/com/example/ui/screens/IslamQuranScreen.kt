@@ -63,11 +63,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
 import com.example.data.remote.CityCoordinates
 import com.example.data.remote.IslamicAndRamadanService
 import com.example.data.remote.PrayerTimingsDay
 import com.example.data.remote.QuranAyah
 import com.example.data.remote.SurahSummary
+import com.example.ui.components.Lili3DOrbIcon
+import com.example.ui.components.Lili3DPrismPanel
+import com.example.ui.components.Lili3DStageBanner
+import com.example.ui.components.LiliSearchField
+import com.example.ui.components.LiliSectionHeader
 import com.example.ui.components.liliFocusableCard
 import com.example.ui.player.LiliAudioPlayerController
 import com.example.ui.theme.LiliDeviceType
@@ -143,12 +149,42 @@ fun IslamQuranScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            Text("ISLAM / CORAN — المركز الإسلامي", style = MaterialTheme.typography.displayMedium, color = palette.primary)
-            Text(
-                text = "القرآن الكريم كاملًا (114 سورة)، التلاوات الصوتية، مواقيت الصلاة، الأذكار واتجاه القبلة.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = palette.textSecondary
-            )
+            Lili3DStageBanner(
+                backdropRes = R.drawable.bg3d_islam,
+                shape = RoundedCornerShape(28.dp),
+                accentTint = palette.primary,
+                scrimStrength = 0.84f
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(if (isTv) 24.dp else 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Lili3DOrbIcon(icon = Icons.Rounded.Mosque, size = if (isTv) 54.dp else 46.dp, accentColor = palette.primary)
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(
+                            text = "ISLAM / CORAN — المركز الإسلامي",
+                            style = if (isTv) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineMedium,
+                            color = palette.primarySoft,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "القرآن الكريم كاملًا (114 سورة)، التلاوات الصوتية، مواقيت الصلاة، الأذكار واتجاه القبلة.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = palette.textSecondary
+                        )
+                    }
+                    Surface(
+                        color = palette.primary.copy(alpha = 0.22f),
+                        shape = RoundedCornerShape(99.dp),
+                        border = BorderStroke(0.9.dp, palette.primary.copy(alpha = 0.6f))
+                    ) {
+                        Text("114", style = MaterialTheme.typography.labelLarge, color = palette.primarySoft, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp))
+                    }
+                }
+            }
         }
 
         item {
@@ -258,22 +294,11 @@ fun IslamQuranScreen(
                 }
 
                 item {
-                    OutlinedTextField(
-                        value = surahSearch,
-                        onValueChange = { surahSearch = it },
-                        placeholder = { Text("ابحث عن سورة بالاسم أو الرقم (1 - 114)...", color = palette.textSecondary) },
-                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = palette.primary) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = palette.primary,
-                            unfocusedBorderColor = palette.borderSubtle,
-                            focusedContainerColor = palette.surfaceGlass,
-                            unfocusedContainerColor = palette.surfaceGlass,
-                            focusedTextColor = palette.primarySoft,
-                            unfocusedTextColor = palette.primarySoft
-                        ),
-                        modifier = Modifier.fillMaxWidth()
+                    LiliSearchField(
+                        query = surahSearch,
+                        onQueryChange = { surahSearch = it },
+                        placeholder = "ابحث عن سورة بالاسم أو الرقم (1 - 114)...",
+                        testTag = "quran_search_field"
                     )
                 }
 
@@ -499,37 +524,48 @@ fun CitySelectorRow(
 @Composable
 fun PrayerTimesCard(cityLabel: String, timings: PrayerTimingsDay) {
     val palette = LiliTheme.colors
-    Surface(
-        color = palette.surfaceGlass.copy(alpha = 0.85f),
-        shape = RoundedCornerShape(20.dp),
-        border = BorderStroke(1.dp, palette.primary.copy(alpha = 0.55f)),
-        modifier = Modifier.fillMaxWidth()
+    Lili3DStageBanner(
+        backdropRes = R.drawable.bg3d_islam,
+        shape = RoundedCornerShape(26.dp),
+        accentTint = palette.primary,
+        scrimStrength = 0.88f
     ) {
-        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column {
-                    Text(cityLabel, style = MaterialTheme.typography.titleLarge, color = palette.primary, fontWeight = FontWeight.Bold)
+                    Text(cityLabel, style = MaterialTheme.typography.headlineSmall, color = palette.primarySoft, fontWeight = FontWeight.Bold)
                     Text("${timings.dateLabel} • ${timings.hijriLabel}", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
                 }
-                Icon(Icons.Rounded.Mosque, contentDescription = null, tint = palette.primary, modifier = Modifier.size(28.dp))
+                Lili3DOrbIcon(icon = Icons.Rounded.Mosque, size = 44.dp, accentColor = palette.primary)
             }
-            val rows = listOf(
-                "الإمساك" to timings.imsak,
+            val mainFive = listOf(
                 "الفجر" to timings.fajr,
-                "الشروق" to timings.sunrise,
                 "الظهر" to timings.dhuhr,
                 "العصر" to timings.asr,
-                "المغرب (الإفطار)" to timings.maghrib,
+                "المغرب" to timings.maghrib,
                 "العشاء" to timings.isha
             )
-            rows.forEach { (name, time) ->
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(name, style = MaterialTheme.typography.titleMedium, color = palette.primarySoft)
-                    Text(time, style = MaterialTheme.typography.titleMedium, color = palette.primary, fontWeight = FontWeight.Bold)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(mainFive) { (name, time) ->
+                    Lili3DPrismPanel(
+                        shape = RoundedCornerShape(20.dp),
+                        accentColor = palette.primary,
+                        elevation = 8.dp
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(name, style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
+                            Text(time, style = MaterialTheme.typography.titleLarge, color = palette.primarySoft, fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("الإمساك: ${timings.imsak}", style = MaterialTheme.typography.labelLarge, color = palette.primary)
+                Text("الشروق: ${timings.sunrise}", style = MaterialTheme.typography.labelLarge, color = palette.primarySoft)
             }
             Text(
                 text = if (timings.fromNetwork) "المصدر: مواقيت AlAdhan المحدّثة" else "المصدر: حساب فلكي محلي دقيق (وضع عدم الاتصال)",

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -70,11 +71,11 @@ fun CinemaPosterCard(
 
     Surface(
         color = palette.surfaceCard,
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         modifier = modifier
             .aspectRatio(0.68f)
-            .liliFocusableCard(
-                shape = RoundedCornerShape(18.dp),
+            .lili3dTiltCard(
+                shape = RoundedCornerShape(20.dp),
                 focusedScale = focusScale,
                 onFocused = onFocused,
                 onClick = onClick
@@ -90,8 +91,8 @@ fun CinemaPosterCard(
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
-                Image(
-                    painter = painterResource(id = fallbackRes),
+                AsyncImage(
+                    model = fallbackRes,
                     contentDescription = item.title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
@@ -104,11 +105,22 @@ fun CinemaPosterCard(
                     .background(
                         Brush.verticalGradient(
                             colorStops = arrayOf(
-                                0.0f to palette.background.copy(alpha = 0.25f),
-                                0.48f to Color.Transparent,
-                                0.78f to palette.background.copy(alpha = 0.75f),
+                                0.0f to palette.background.copy(alpha = 0.28f),
+                                0.44f to Color.Transparent,
+                                0.74f to palette.background.copy(alpha = 0.76f),
                                 1.0f to palette.background.copy(alpha = 0.96f)
                             )
+                        )
+                    )
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(1.2.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(Color.Transparent, Color.White.copy(alpha = 0.48f), Color.Transparent)
                         )
                     )
             )
@@ -121,14 +133,15 @@ fun CinemaPosterCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
-                    color = palette.background.copy(alpha = 0.80f),
+                    color = palette.secondary.copy(alpha = 0.38f),
                     shape = RoundedCornerShape(7.dp),
-                    border = BorderStroke(0.8.dp, palette.borderSubtle)
+                    border = BorderStroke(0.8.dp, palette.primary.copy(alpha = 0.55f))
                 ) {
                     Text(
                         text = item.qualityBadge,
                         style = MaterialTheme.typography.labelMedium,
-                        color = palette.primary,
+                        color = palette.primarySoft,
+                        fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                     )
                 }
@@ -250,9 +263,14 @@ fun ChannelRowItem(
             )
 
             Surface(
-                color = palette.surfaceVariant.copy(alpha = 0.72f),
+                color = palette.secondary.copy(alpha = 0.22f),
                 shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, palette.borderSubtle),
+                border = BorderStroke(
+                    1.dp,
+                    Brush.linearGradient(
+                        listOf(palette.primary.copy(alpha = 0.45f), palette.secondaryLight.copy(alpha = 0.35f))
+                    )
+                ),
                 modifier = Modifier.size(if (isTv) 50.dp else 44.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -266,11 +284,10 @@ fun ChannelRowItem(
                                 .padding(6.dp)
                         )
                     } else {
-                        Icon(
-                            imageVector = Icons.Rounded.Tv,
-                            contentDescription = null,
-                            tint = palette.primary,
-                            modifier = Modifier.size(22.dp)
+                        Lili3DOrbIcon(
+                            icon = Icons.Rounded.Tv,
+                            size = if (isTv) 42.dp else 36.dp,
+                            accentColor = palette.secondary
                         )
                     }
                 }
@@ -368,14 +385,16 @@ fun ChannelRowItem(
                 color = palette.primary,
                 shape = CircleShape,
                 modifier = Modifier
-                    .size(42.dp)
+                    .size(48.dp)
+                    .clip(CircleShape)
                     .clickable(onClick = onPlay)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Rounded.PlayArrow,
                         contentDescription = "Regarder",
-                        tint = palette.background
+                        tint = palette.background,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
             }
@@ -401,13 +420,13 @@ fun CategoryFilterStrip(
         items(categories, key = { it }) { cat ->
             val selected = cat == selectedCategory
             Surface(
-                color = if (selected) palette.primary else palette.surfaceGlass,
-                shape = RoundedCornerShape(12.dp),
+                color = if (selected) palette.primary else palette.surfaceGlassElevated.copy(alpha = 0.86f),
+                shape = RoundedCornerShape(99.dp),
                 modifier = Modifier
                     .liliFocusableCard(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(99.dp),
                         focusedScale = if (isTv) 1.05f else 1.02f,
-                        unfocusedBorderColor = if (selected) palette.primary else palette.borderSubtle.copy(alpha = 0.35f),
+                        unfocusedBorderColor = if (selected) palette.primarySoft else palette.secondaryLight.copy(alpha = 0.30f),
                         onClick = { onSelectCategory(cat) }
                     )
             ) {
@@ -417,7 +436,7 @@ fun CategoryFilterStrip(
                     color = if (selected) palette.background else palette.textPrimary,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                     modifier = Modifier.padding(
-                        horizontal = if (isTv) 18.dp else 14.dp,
+                        horizontal = if (isTv) 18.dp else 15.dp,
                         vertical = if (isTv) 11.dp else 9.dp
                     )
                 )

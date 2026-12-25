@@ -49,10 +49,11 @@ class DeviceThemeIsolationTest {
     }
 
     @Test
-    fun `backdrop gallery includes 60 distinct worlds and defaults to 60s rotation`() {
-        assertEquals(60, LiliBackdrops.gallery.size)
-        assertEquals(60, LiliBackdrops.gallery.distinct().size)
-        assertEquals(60, LiliBackdrops.interleavedSequence.distinct().size)
+    fun `backdrop gallery includes 72 distinct worlds and defaults to 60s rotation`() {
+        assertEquals(12, LiliBackdrops.pack3dWebp.size)
+        assertEquals(72, LiliBackdrops.gallery.size)
+        assertEquals(72, LiliBackdrops.gallery.distinct().size)
+        assertEquals(72, LiliBackdrops.interleavedSequence.distinct().size)
         val defaults = UserSettings()
         assertEquals(60, defaults.backdropRotationSeconds)
         assertEquals(60, defaults.phoneBackdropRotationSeconds)

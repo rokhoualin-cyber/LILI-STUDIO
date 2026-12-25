@@ -24,7 +24,7 @@
 
     <application
         android:allowBackup="true"
-        android:banner="@drawable/img_launcher_emblem"
+        android:banner="@drawable/img_lili8k_hero_cinema_1798202994005"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"

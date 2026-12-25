@@ -37,8 +37,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.rounded.LiveTv
+import androidx.compose.material.icons.rounded.Movie
+import com.example.R
 import com.example.data.local.FavoriteEntity
 import com.example.ui.components.CategoryFilterStrip
+import com.example.ui.components.Lili3DMetricTile
+import com.example.ui.components.Lili3DOrbIcon
+import com.example.ui.components.Lili3DPrismPanel
+import com.example.ui.components.Lili3DStageBanner
+import com.example.ui.components.LiliSectionHeader
+import com.example.ui.components.lili3dTiltCard
 import com.example.ui.components.liliFocusableCard
 import com.example.ui.theme.LiliDeviceType
 import com.example.ui.theme.LiliTheme
@@ -78,17 +87,43 @@ fun FavorisScreen(
             .padding(horizontal = horizontalPad, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                text = "Favoris",
-                style = MaterialTheme.typography.displayMedium,
-                color = palette.textPrimary
-            )
-            Text(
-                text = "Votre sélection personnelle de chaînes, films et séries.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = palette.textSecondary
-            )
+        Lili3DStageBanner(
+            backdropRes = R.drawable.bg3d_cinema,
+            shape = RoundedCornerShape(28.dp),
+            accentTint = palette.primary,
+            scrimStrength = 0.86f
+        ) {
+            Column(
+                modifier = Modifier.padding(if (isTv) 24.dp else 18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Lili3DOrbIcon(icon = Icons.Rounded.Favorite, size = if (isTv) 50.dp else 42.dp, accentColor = palette.primary)
+                    Column {
+                        Text(
+                            text = "COLLECTION PRIVÉE",
+                            style = if (isTv) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineMedium,
+                            color = palette.primarySoft,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Votre sélection personnelle de chaînes, films et séries.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = palette.textSecondary
+                        )
+                    }
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Lili3DMetricTile(label = "Total", value = "${favorites.size}", icon = Icons.Rounded.Favorite, accentColor = palette.primary, modifier = Modifier.weight(1f))
+                    Lili3DMetricTile(label = "Chaînes", value = "${favorites.count { it.itemType == "CHANNEL" }}", icon = Icons.Rounded.LiveTv, accentColor = palette.liveBadge, modifier = Modifier.weight(1f))
+                    if (isWideLayout) {
+                        Lili3DMetricTile(label = "Films", value = "${favorites.count { it.itemType == "MOVIE" }}", icon = Icons.Rounded.Movie, accentColor = palette.secondaryLight, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
         }
 
         if (favorites.isNotEmpty()) {
@@ -175,31 +210,32 @@ private fun FavoriteCard(
     onRemove: () -> Unit
 ) {
     val palette = LiliTheme.colors
-    Surface(
-        color = palette.surfaceGlass,
-        shape = RoundedCornerShape(16.dp),
+    Lili3DPrismPanel(
+        shape = RoundedCornerShape(18.dp),
+        accentColor = palette.primary,
+        elevation = 8.dp,
         modifier = Modifier
             .fillMaxWidth()
-            .liliFocusableCard(
-                shape = RoundedCornerShape(16.dp),
-                focusedScale = 1.02f,
+            .lili3dTiltCard(
+                shape = RoundedCornerShape(18.dp),
+                focusedScale = 1.03f,
                 onClick = onPlay
             )
     ) {
         Row(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Surface(
-                color = palette.primary,
-                shape = CircleShape,
-                modifier = Modifier.size(44.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.PlayArrow, contentDescription = "Lire", tint = palette.background)
-                }
-            }
+            Lili3DOrbIcon(
+                icon = Icons.Rounded.PlayArrow,
+                size = 44.dp,
+                circular = true,
+                accentColor = palette.primary,
+                contentDescription = "Lire"
+            )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = fav.title,

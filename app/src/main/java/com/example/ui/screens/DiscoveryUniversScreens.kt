@@ -56,6 +56,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.example.R
 import com.example.data.local.ChannelEntity
 import com.example.data.local.FavoriteEntity
 import com.example.data.local.VodItemEntity
@@ -67,6 +68,13 @@ import com.example.data.remote.NewsArticleItem
 import com.example.data.remote.SportAndDiscoveryService
 import com.example.ui.components.ChannelRowItem
 import com.example.ui.components.CinemaPosterCard
+import com.example.ui.components.Lili3DMetricTile
+import com.example.ui.components.Lili3DOrbIcon
+import com.example.ui.components.Lili3DPrismPanel
+import com.example.ui.components.Lili3DStageBanner
+import com.example.ui.components.LiliSearchField
+import com.example.ui.components.LiliSectionHeader
+import com.example.ui.components.lili3dTiltCard
 import com.example.ui.components.liliFocusableCard
 import com.example.ui.theme.LiliDeviceType
 import com.example.ui.theme.LiliTheme
@@ -102,8 +110,26 @@ fun KidsScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            Text("KIDS — Enfants & Animation", style = MaterialTheme.typography.displayMedium, color = palette.primary)
-            Text("Dessins animés, films familiaux et chaînes jeunesse (contenus 18+ exclus).", style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
+            Lili3DStageBanner(
+                backdropRes = R.drawable.bg3d_kids,
+                shape = RoundedCornerShape(28.dp),
+                accentTint = palette.secondaryLight,
+                scrimStrength = 0.80f
+            ) {
+                Column(modifier = Modifier.padding(if (isTv) 24.dp else 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Lili3DOrbIcon(icon = Icons.Rounded.ChildCare, size = if (isTv) 52.dp else 44.dp, accentColor = palette.secondaryLight)
+                        Column {
+                            Text("KIDS — MONDE ENCHANTÉ 3D", style = if (isTv) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineMedium, color = palette.primarySoft, fontWeight = FontWeight.Bold)
+                            Text("Dessins animés, films familiaux et chaînes jeunesse (18+ exclus).", style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
+                        }
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Lili3DMetricTile(label = "Films & Séries", value = "${kidsVod.size}", icon = Icons.Rounded.Star, accentColor = palette.primary, modifier = Modifier.weight(1f))
+                        Lili3DMetricTile(label = "Chaînes Kids", value = "${kidsChannels.size}", icon = Icons.Rounded.ChildCare, accentColor = palette.secondaryLight, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
         }
         if (kidsVod.isNotEmpty()) {
             item {
@@ -170,25 +196,31 @@ fun CinemaDiscoveryScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Text("CINÉMA — Découverte & Tendances", style = MaterialTheme.typography.displayMedium, color = palette.primary)
-            Text("Explorez les fiches cinéma et retrouvez instantanément les titres disponibles dans vos abonnements.", style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
-            Spacer(Modifier.height(8.dp))
+            Lili3DStageBanner(
+                backdropRes = R.drawable.bg3d_cinema,
+                shape = RoundedCornerShape(28.dp),
+                accentTint = palette.primary,
+                scrimStrength = 0.85f
+            ) {
+                Row(
+                    modifier = Modifier.padding(if (isTv) 24.dp else 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Lili3DOrbIcon(icon = Icons.Rounded.Theaters, size = if (isTv) 50.dp else 42.dp, accentColor = palette.primary)
+                    Column {
+                        Text("CINÉMA — DÉCOUVERTE & TENDANCES", style = if (isTv) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineMedium, color = palette.primarySoft, fontWeight = FontWeight.Bold)
+                        Text("Explorez les fiches cinéma et retrouvez instantanément vos titres.", style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = { Text("Rechercher un film ou une série...", color = palette.textSecondary) },
-                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = palette.primary) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = palette.primary,
-                        unfocusedBorderColor = palette.borderSubtle,
-                        focusedContainerColor = palette.surfaceGlass,
-                        unfocusedContainerColor = palette.surfaceGlass,
-                        focusedTextColor = palette.primarySoft,
-                        unfocusedTextColor = palette.primarySoft
-                    ),
+                LiliSearchField(
+                    query = query,
+                    onQueryChange = { query = it },
+                    placeholder = "Rechercher un film ou une série...",
+                    testTag = "cinema_search_field",
                     modifier = Modifier.weight(1f)
                 )
                 Button(
@@ -285,8 +317,24 @@ fun CultureScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Text("CULTURE — Savoir & Patrimoine", style = MaterialTheme.typography.displayMedium, color = palette.primary)
-            Text("Articles encyclopédiques en direct et chaînes culturelles de vos abonnements.", style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
+            Lili3DStageBanner(
+                backdropRes = R.drawable.bg3d_library,
+                shape = RoundedCornerShape(28.dp),
+                accentTint = palette.primary,
+                scrimStrength = 0.85f
+            ) {
+                Row(
+                    modifier = Modifier.padding(if (isTv) 24.dp else 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Lili3DOrbIcon(icon = Icons.Rounded.MenuBook, size = if (isTv) 50.dp else 42.dp, accentColor = palette.primary)
+                    Column {
+                        Text("CULTURE & PATRIMOINE", style = if (isTv) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineMedium, color = palette.primarySoft, fontWeight = FontWeight.Bold)
+                        Text("Articles encyclopédiques en direct et chaînes culturelles.", style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
+                    }
+                }
+            }
         }
         if (isLoading) item { CircularProgressIndicator(color = palette.primary) }
         if (errorMsg != null) item { Text(errorMsg.orEmpty(), color = palette.liveBadge) }
@@ -346,25 +394,31 @@ fun LivresScreen(isWideLayout: Boolean) {
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Text("LIVRES — Bibliothèque Numérique", style = MaterialTheme.typography.displayMedium, color = palette.primary)
-            Text("Recherchez des ouvrages et références via Open Library.", style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
-            Spacer(Modifier.height(8.dp))
+            Lili3DStageBanner(
+                backdropRes = R.drawable.bg3d_library,
+                shape = RoundedCornerShape(28.dp),
+                accentTint = palette.secondaryLight,
+                scrimStrength = 0.85f
+            ) {
+                Row(
+                    modifier = Modifier.padding(if (isTv) 24.dp else 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Lili3DOrbIcon(icon = Icons.Rounded.MenuBook, size = if (isTv) 50.dp else 42.dp, accentColor = palette.secondaryLight)
+                    Column {
+                        Text("BIBLIOTHÈQUE NUMÉRIQUE 3D", style = if (isTv) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineMedium, color = palette.primarySoft, fontWeight = FontWeight.Bold)
+                        Text("Recherchez des ouvrages et références via Open Library.", style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = { Text("Titre, auteur ou thème...", color = palette.textSecondary) },
-                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = palette.primary) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = palette.primary,
-                        unfocusedBorderColor = palette.borderSubtle,
-                        focusedContainerColor = palette.surfaceGlass,
-                        unfocusedContainerColor = palette.surfaceGlass,
-                        focusedTextColor = palette.primarySoft,
-                        unfocusedTextColor = palette.primarySoft
-                    ),
+                LiliSearchField(
+                    query = query,
+                    onQueryChange = { query = it },
+                    placeholder = "Titre, auteur ou thème...",
+                    testTag = "books_search_field",
                     modifier = Modifier.weight(1f)
                 )
                 Button(
@@ -452,13 +506,27 @@ fun ActualitesScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("ACTUALITÉS — Info en Continu", style = MaterialTheme.typography.displayMedium, color = palette.primary)
-                    Text("Dépêches mondiales en direct et chaînes d'information de vos sources.", style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
-                }
-                OutlinedButton(onClick = { loadNews() }) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = "Actualiser", tint = palette.primary)
+            Lili3DStageBanner(
+                backdropRes = R.drawable.bg3d_news,
+                shape = RoundedCornerShape(28.dp),
+                accentTint = palette.liveBadge,
+                scrimStrength = 0.85f
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(if (isTv) 24.dp else 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.weight(1f)) {
+                        Lili3DOrbIcon(icon = Icons.Rounded.Newspaper, size = if (isTv) 50.dp else 42.dp, accentColor = palette.liveBadge)
+                        Column {
+                            Text("ACTUALITÉS & INFO LIVE", style = if (isTv) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineMedium, color = palette.primarySoft, fontWeight = FontWeight.Bold)
+                            Text("Dépêches mondiales en direct et chaînes d'information.", style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
+                        }
+                    }
+                    OutlinedButton(onClick = { loadNews() }, border = BorderStroke(1.dp, palette.primary.copy(alpha = 0.6f))) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = "Actualiser", tint = palette.primary)
+                    }
                 }
             }
         }
@@ -528,15 +596,34 @@ fun JeuxScreen(isWideLayout: Boolean) {
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            Text("JEUX & QUIZ LILI8K", style = MaterialTheme.typography.displayMedium, color = palette.primary)
-            Text("Quiz Cinéma, Sport, Sciences & Culture — jouable à la télécommande TV et au tactile.", style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
+            Lili3DStageBanner(
+                backdropRes = R.drawable.bg3d_gaming,
+                shape = RoundedCornerShape(28.dp),
+                accentTint = palette.secondaryLight,
+                scrimStrength = 0.82f
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(if (isTv) 24.dp else 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Lili3DOrbIcon(icon = Icons.Rounded.SportsEsports, size = if (isTv) 52.dp else 44.dp, accentColor = palette.secondaryLight)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("ARÈNE JEUX & QUIZ 3D", style = if (isTv) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineMedium, color = palette.primarySoft, fontWeight = FontWeight.Bold)
+                        Text("Cinéma, Sport, Sciences & Culture — télécommande TV & tactile.", style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
+                    }
+                    Lili3DPrismPanel(shape = RoundedCornerShape(99.dp), accentColor = palette.primary) {
+                        Text("Score : $score", color = palette.primarySoft, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp))
+                    }
+                }
+            }
         }
 
         item {
-            Surface(
-                color = palette.surface.copy(alpha = 0.88f),
-                shape = RoundedCornerShape(22.dp),
-                border = BorderStroke(1.2.dp, palette.primary),
+            Lili3DPrismPanel(
+                shape = RoundedCornerShape(24.dp),
+                accentColor = palette.secondaryLight,
+                elevation = 14.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -645,22 +732,36 @@ fun FamilleScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            Text("FAMILLE — Salon Partagé", style = MaterialTheme.typography.displayMedium, color = palette.primary)
-            Text("Sélection tous publics, reprise de lecture, favoris familiaux et contrôle parental.", style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(
-                    onClick = onOpenKids,
-                    colors = ButtonDefaults.buttonColors(containerColor = palette.primary, contentColor = palette.background)
-                ) {
-                    Icon(Icons.Rounded.ChildCare, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("Ouvrir Kids", fontWeight = FontWeight.Bold)
-                }
-                OutlinedButton(onClick = onOpenSettings) {
-                    Icon(Icons.Rounded.FamilyRestroom, contentDescription = null, tint = palette.primary)
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (parentalEnabled) "PIN Parental Actif" else "Configurer PIN", color = palette.primary)
+            Lili3DStageBanner(
+                backdropRes = R.drawable.bg3d_kids,
+                shape = RoundedCornerShape(28.dp),
+                accentTint = palette.primary,
+                scrimStrength = 0.82f
+            ) {
+                Column(modifier = Modifier.padding(if (isTv) 24.dp else 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Lili3DOrbIcon(icon = Icons.Rounded.FamilyRestroom, size = if (isTv) 50.dp else 42.dp, accentColor = palette.primary)
+                        Column {
+                            Text("SALON FAMILLE 3D", style = if (isTv) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineMedium, color = palette.primarySoft, fontWeight = FontWeight.Bold)
+                            Text("Sélection tous publics, reprise de lecture et contrôle parental.", style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = onOpenKids,
+                            colors = ButtonDefaults.buttonColors(containerColor = palette.primary, contentColor = palette.background),
+                            shape = RoundedCornerShape(99.dp)
+                        ) {
+                            Icon(Icons.Rounded.ChildCare, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Ouvrir Kids", fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(onClick = onOpenSettings, border = BorderStroke(1.dp, palette.primary.copy(alpha = 0.6f))) {
+                            Icon(Icons.Rounded.FamilyRestroom, contentDescription = null, tint = palette.primary)
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (parentalEnabled) "PIN Parental Actif" else "Configurer PIN", color = palette.primarySoft)
+                        }
+                    }
                 }
             }
         }

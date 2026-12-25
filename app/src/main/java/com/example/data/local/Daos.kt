@@ -109,6 +109,9 @@ interface VodDao {
 
     @Query("DELETE FROM vod_items WHERE subscriptionId = :subscriptionId")
     suspend fun deleteBySubscription(subscriptionId: Long)
+
+    @Query("DELETE FROM vod_items WHERE subscriptionId = :subscriptionId AND mediaType = :type")
+    suspend fun deleteBySubscriptionAndType(subscriptionId: Long, type: VodType)
 }
 
 @Dao

@@ -3,34 +3,34 @@ package com.example.ui.theme
 import androidx.compose.ui.graphics.Color
 
 // ============================================================================
-// Android TV & Tablet Palette — LILI8K Midnight Sapphire & Champagne Gold
+// Android TV & Tablet Palette — LILI8K Reborn: Midnight Indigo, Violet, Silver & Champagne
 // ============================================================================
-val MidnightSapphire = Color(0xFF040914)
-val DeepNavy = Color(0xFF081226)
-val RoyalSapphire = Color(0xFF0F2143)
-val SapphireAccent = Color(0xFF2563EB)
-val LuminousBlue = Color(0xFF60A5FA)
+val MidnightSapphire = Color(0xFF060814)
+val DeepNavy = Color(0xFF0E1122)
+val RoyalSapphire = Color(0xFF1B1538)
+val SapphireAccent = Color(0xFF8B5CF6)
+val LuminousBlue = Color(0xFFC4B5FD)
 
-val ChampagneGold = Color(0xFFFFD54F)
-val SoftGold = Color(0xFFFFEBA1)
-val BurnishedGold = Color(0xFFD4AF37)
-val GoldBorderSubtle = Color(0x59FFD54F)
-val GoldGlow = Color(0x40FFD54F)
+val ChampagneGold = Color(0xFFE9CB80)
+val SoftGold = Color(0xFFF6E8BC)
+val BurnishedGold = Color(0xFFBFA054)
+val GoldBorderSubtle = Color(0x4DE9CB80)
+val GoldGlow = Color(0x408B5CF6)
 
-val SoftBlueFocusFill = Color(0x383B82F6)
-val SoftBlueFocusBorder = Color(0xCC60A5FA)
-val SoftBlueFocusGlow = Color(0x663B82F6)
+val SoftBlueFocusFill = Color(0x368B5CF6)
+val SoftBlueFocusBorder = Color(0xD6C4B5FD)
+val SoftBlueFocusGlow = Color(0x668B5CF6)
 
-val PureIvory = Color(0xFFFFF3C4)
-val SilverMist = Color(0xFFEBD999)
-val SlateMuted = Color(0xFFA3B4CC)
+val PureIvory = Color(0xFFF7F5FF)
+val SilverMist = Color(0xFFC2CBE0)
+val SlateMuted = Color(0xFF8792AD)
 
-val SurfaceGlass = Color(0xA6081328)
-val SurfaceGlassElevated = Color(0xCC0E1F3D)
-val SurfaceCardDark = Color(0xBA0B172E)
-val ScrimDark = Color(0xE6040914)
+val SurfaceGlass = Color(0xA6101326)
+val SurfaceGlassElevated = Color(0xD11B1836)
+val SurfaceCardDark = Color(0xBD12162B)
+val ScrimDark = Color(0xEB060814)
 
-val LiveCrimson = Color(0xFFE11D48)
+val LiveCrimson = Color(0xFFF43F5E)
 val EmeraldSuccess = Color(0xFF10B981)
 val AmberWarning = Color(0xFFF59E0B)
 

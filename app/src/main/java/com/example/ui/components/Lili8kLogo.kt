@@ -6,23 +6,29 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -31,20 +37,26 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.example.R
 import com.example.ui.theme.BurnishedGold
-import com.example.ui.theme.ChampagneGold
 import com.example.ui.theme.CinzelFontFamily
 import com.example.ui.theme.LiliTheme
 import com.example.ui.theme.LuminousBlue
 import com.example.ui.theme.OutfitFontFamily
-import com.example.ui.theme.PureIvory
 import com.example.ui.theme.SapphireAccent
+import com.example.ui.theme.SilverMist
 import com.example.ui.theme.SoftGold
 
+/**
+ * Brand-new LILI8K luxury identity logo & wordmark:
+ * Pairs the sculpted 3D metallic silver, champagne gold & violet crystal aperture emblem
+ * with a refined editorial Cinzel/Outfit wordmark.
+ */
 @Composable
 fun Lili8kLogo(
     modifier: Modifier = Modifier,
-    emblemSize: Dp = 36.dp,
+    emblemSize: Dp = 38.dp,
     fontSize: TextUnit = 22.sp,
     showWordmark: Boolean = true,
     showTagline: Boolean = false
@@ -53,47 +65,82 @@ fun Lili8kLogo(
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(11.dp)
+        horizontalArrangement = Arrangement.spacedBy(if (emblemSize > 0.dp && showWordmark) 12.dp else 0.dp)
     ) {
-        Lili8kEmblem(modifier = Modifier.size(emblemSize))
+        if (emblemSize > 0.dp) {
+            Lili8kEmblem(modifier = Modifier.size(emblemSize))
+        }
         if (showWordmark) {
-            Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                Text(
-                    text = buildAnnotatedString {
-                        withStyle(
-                            SpanStyle(
-                                color = PureIvory,
-                                fontFamily = CinzelFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 2.8.sp
-                            )
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = buildAnnotatedString {
+                            withStyle(
+                                SpanStyle(
+                                    brush = Brush.linearGradient(
+                                        colors = listOf(Color(0xFFFFFFFF), SilverMist)
+                                    ),
+                                    fontFamily = CinzelFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 3.2.sp
+                                )
+                            ) {
+                                append("LILI")
+                            }
+                            withStyle(
+                                SpanStyle(
+                                    brush = Brush.linearGradient(
+                                        colors = listOf(SoftGold, palette.primary, BurnishedGold)
+                                    ),
+                                    fontFamily = CinzelFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 1.8.sp
+                                )
+                            ) {
+                                append("8K")
+                            }
+                        },
+                        fontSize = fontSize,
+                        maxLines = 1
+                    )
+                    if (emblemSize >= 44.dp) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(SapphireAccent.copy(alpha = 0.28f), palette.primary.copy(alpha = 0.20f))
+                                    )
+                                )
+                                .border(
+                                    BorderStroke(0.7.dp, palette.secondaryLight.copy(alpha = 0.45f)),
+                                    RoundedCornerShape(6.dp)
+                                )
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
-                            append("LILI")
-                        }
-                        withStyle(
-                            SpanStyle(
-                                brush = Brush.linearGradient(
-                                    colors = listOf(SoftGold, palette.primary, BurnishedGold)
-                                ),
-                                fontFamily = CinzelFontFamily,
+                            Text(
+                                text = "ULTRA",
+                                fontFamily = OutfitFontFamily,
                                 fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.6.sp
+                                fontSize = 8.sp,
+                                letterSpacing = 1.6.sp,
+                                color = palette.secondaryLight,
+                                maxLines = 1
                             )
-                        ) {
-                            append("8K")
                         }
-                    },
-                    fontSize = fontSize,
-                    maxLines = 1
-                )
+                    }
+                }
                 if (showTagline) {
                     Text(
-                        text = "HAUTE CINÉMA • UHD",
+                        text = "ENTERTAINMENT • CINÉMA PRIVÉ",
                         fontFamily = OutfitFontFamily,
                         fontWeight = FontWeight.Medium,
-                        fontSize = 8.sp,
-                        letterSpacing = 2.2.sp,
-                        color = palette.primarySoft.copy(alpha = 0.78f),
+                        fontSize = 8.5.sp,
+                        letterSpacing = 2.4.sp,
+                        color = SilverMist.copy(alpha = 0.82f),
                         maxLines = 1
                     )
                 }
@@ -104,96 +151,55 @@ fun Lili8kLogo(
 
 @Composable
 fun Lili8kEmblem(modifier: Modifier = Modifier) {
-    val infiniteTransition = rememberInfiniteTransition(label = "lili_emblem_aura")
-    val auraAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.22f,
-        targetValue = 0.44f,
+    val palette = LiliTheme.colors
+    val infiniteTransition = rememberInfiniteTransition(label = "lili_new_emblem_aura")
+    val glowAlpha by infiniteTransition.animateFloat(
+        initialValue = 0.30f,
+        targetValue = 0.62f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 4200, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 3600, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "aura_alpha"
+        label = "emblem_glow"
     )
+    val previewPainter = if (LocalInspectionMode.current) {
+        painterResource(id = R.drawable.img_lili8k_brand_logo_1798202993242)
+    } else null
 
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-
-        val sapphireBrush = Brush.linearGradient(
-            colors = listOf(LuminousBlue, SapphireAccent, Color(0xFF0A1F47)),
-            start = Offset(0f, 0f),
-            end = Offset(w, h)
-        )
-        val goldBrush = Brush.linearGradient(
-            colors = listOf(SoftGold, ChampagneGold, BurnishedGold),
-            start = Offset(0f, 0f),
-            end = Offset(w, h)
-        )
-
-        // Ambient golden prism halo behind crest
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(ChampagneGold.copy(alpha = auraAlpha), Color.Transparent),
-                center = Offset(w * 0.5f, h * 0.5f),
-                radius = w * 0.56f
+    val shape = RoundedCornerShape(26)
+    Box(
+        modifier = modifier
+            .shadow(
+                elevation = 14.dp,
+                shape = shape,
+                ambientColor = SapphireAccent.copy(alpha = glowAlpha),
+                spotColor = palette.primary.copy(alpha = glowAlpha * 0.7f)
+            )
+            .clip(shape)
+            .background(Color(0xFF060814))
+            .border(
+                BorderStroke(
+                    width = 1.2.dp,
+                    brush = Brush.linearGradient(
+                        listOf(
+                            SoftGold.copy(alpha = 0.85f),
+                            LuminousBlue.copy(alpha = 0.75f),
+                            SilverMist.copy(alpha = 0.65f),
+                            palette.primary.copy(alpha = 0.8f)
+                        )
+                    )
+                ),
+                shape = shape
             ),
-            center = Offset(w * 0.5f, h * 0.5f),
-            radius = w * 0.56f
+        contentAlignment = Alignment.Center
+    ) {
+        AsyncImage(
+            model = R.drawable.img_lili8k_brand_logo_1798202993242,
+            contentDescription = "LILI8K",
+            placeholder = previewPainter,
+            error = previewPainter,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
         )
-
-        // Architectural octagonal cinema crest
-        val shield = Path().apply {
-            moveTo(w * 0.5f, h * 0.05f)
-            lineTo(w * 0.90f, h * 0.24f)
-            lineTo(w * 0.90f, h * 0.72f)
-            lineTo(w * 0.5f, h * 0.95f)
-            lineTo(w * 0.10f, h * 0.72f)
-            lineTo(w * 0.10f, h * 0.24f)
-            close()
-        }
-        drawPath(
-            path = shield,
-            brush = sapphireBrush,
-            alpha = 0.38f
-        )
-        drawPath(
-            path = shield,
-            brush = goldBrush,
-            style = Stroke(width = w * 0.042f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        )
-
-        // Inner faceted sapphire cinema prism
-        val prism = Path().apply {
-            moveTo(w * 0.36f, h * 0.36f)
-            lineTo(w * 0.74f, h * 0.56f)
-            lineTo(w * 0.36f, h * 0.76f)
-            close()
-        }
-        drawPath(path = prism, brush = sapphireBrush)
-        drawPath(
-            path = prism,
-            brush = goldBrush,
-            style = Stroke(width = w * 0.025f, join = StrokeJoin.Round)
-        )
-
-        // Royal crown floating atop the prism
-        val crown = Path().apply {
-            moveTo(w * 0.27f, h * 0.35f)
-            lineTo(w * 0.32f, h * 0.19f)
-            lineTo(w * 0.44f, h * 0.29f)
-            lineTo(w * 0.50f, h * 0.15f)
-            lineTo(w * 0.56f, h * 0.29f)
-            lineTo(w * 0.68f, h * 0.19f)
-            lineTo(w * 0.73f, h * 0.35f)
-        }
-        drawPath(
-            path = crown,
-            brush = goldBrush,
-            style = Stroke(width = w * 0.052f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        )
-
-        drawCircle(color = SoftGold, radius = w * 0.030f, center = Offset(w * 0.50f, h * 0.13f))
-        drawCircle(color = ChampagneGold, radius = w * 0.022f, center = Offset(w * 0.32f, h * 0.18f))
-        drawCircle(color = ChampagneGold, radius = w * 0.022f, center = Offset(w * 0.68f, h * 0.18f))
     }
 }
