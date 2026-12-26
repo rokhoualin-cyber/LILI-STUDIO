@@ -19,9 +19,16 @@ data class M3uSyncResult(
     val finalUrl: String
 )
 
-class M3uClient(private val httpClient: OkHttpClient) {
+class M3uHttpException(val httpCode: Int, message: String) : IllegalStateException(message)
+
+class M3uClient(
+    private val httpClient: OkHttpClient,
+    private val userAgentProvider: () -> String = { "LILI8K-Player/1.0 (Android)" }
+) {
 
     companion object {
+        private const val MAX_TRANSIENT_ATTEMPTS = 3
+        private const val MAX_RETRY_AFTER_MS = 15_000L
         private val RETRYABLE_HTTP_CODES = setOf(408, 429, 502, 503, 504)
         private val DIRECT_MEDIA_EXTENSIONS = listOf(".m3u8", ".ts", ".mp4", ".mkv", ".mpd", ".aac", ".mp3")
     }
@@ -29,13 +36,18 @@ class M3uClient(private val httpClient: OkHttpClient) {
     suspend fun fetchAndParse(
         subscriptionId: Long,
         rawUrl: String,
-        subscriptionName: String
+        subscriptionName: String,
+        preferredUserAgent: String? = null
     ): M3uSyncResult = withContext(Dispatchers.IO) {
         val normalizedUrl = normalizeUrl(rawUrl)
+        val uaCandidates = PlaybackDiagnostics.buildUserAgentCandidates(
+            preferredUserAgent?.takeIf { it.isNotBlank() } ?: userAgentProvider()
+        )
         val fetchResult = fetchPlaylistStrict(
             url = normalizedUrl,
             subscriptionId = subscriptionId,
-            subscriptionName = subscriptionName
+            subscriptionName = subscriptionName,
+            userAgentCandidates = uaCandidates
         )
         val parsed = fetchResult.parsed
 
@@ -83,22 +95,34 @@ class M3uClient(private val httpClient: OkHttpClient) {
     /**
      * Parse directly from OkHttp's response stream. Only a short prefix is buffered
      * for response validation/HLS detection; the complete playlist is never copied
-     * into a single String. Parsed entities remain in memory until Room persistence.
+     * into a single String. Retries are strictly bounded; HTTP 884/403 rotate through
+     * compatible IPTV User-Agents before failing with a typed M3uHttpException.
      */
     private suspend fun fetchPlaylistStrict(
         url: String,
         subscriptionId: Long,
-        subscriptionName: String
+        subscriptionName: String,
+        userAgentCandidates: List<String>
     ): PlaylistFetchResult {
         var lastIo: IOException? = null
         var lastHttpCode: Int? = null
-        var retryAfterMillis: Long? = null
-        var attempt = 1
+        var uaIndex = 0
+        var transientAttempts = 0
+
         while (true) {
+            kotlinx.coroutines.currentCoroutineContext().let { ctx ->
+                if (ctx[kotlinx.coroutines.Job]?.isCancelled == true) {
+                    throw kotlinx.coroutines.CancellationException("M3U fetch cancelled")
+                }
+            }
+            var retryAfterMillis: Long? = null
+            var switchingUserAgent = false
+            val currentUa = userAgentCandidates[uaIndex]
             try {
                 val req = Request.Builder()
                     .url(url)
-                    .header("User-Agent", "LILI-STUDIO-Player/1.0 (Android)")
+                    .header("User-Agent", currentUa)
+                    .header("Accept", "*/*")
                     .build()
                 httpClient.newCall(req).execute().use { resp ->
                     val code = resp.code
@@ -148,31 +172,51 @@ class M3uClient(private val httpClient: OkHttpClient) {
                     }
                     lastHttpCode = code
                     retryAfterMillis = responseRetryDelayMillis(resp.header("Retry-After"))
-                    if (code in RETRYABLE_HTTP_CODES) {
-                        // Retry transient server response.
-                    } else {
-                        val message = when (code) {
-                            401, 403 -> "Accès refusé à la playlist M3U/M3U8 (HTTP $code)."
-                            404 -> "Playlist M3U/M3U8 introuvable (HTTP 404)."
-                            else -> "Erreur HTTP $code lors du chargement de la playlist M3U/M3U8."
+                    when {
+                        code in PlaybackDiagnostics.USER_AGENT_FALLBACK_HTTP_CODES && uaIndex < userAgentCandidates.lastIndex -> {
+                            uaIndex++
+                            switchingUserAgent = true
                         }
-                        error(message)
+                        code in RETRYABLE_HTTP_CODES && transientAttempts < MAX_TRANSIENT_ATTEMPTS - 1 -> {
+                            transientAttempts++
+                        }
+                        else -> throw M3uHttpException(code, formatHttpErrorMessage(code))
                     }
                 }
+            } catch (httpEx: M3uHttpException) {
+                throw httpEx
             } catch (io: IOException) {
                 if (io is InterruptedIOException && io !is SocketTimeoutException) throw io
                 lastIo = io
+                if (transientAttempts >= MAX_TRANSIENT_ATTEMPTS - 1) break
+                transientAttempts++
             }
-            delay(retryAfterMillis ?: (1000L * attempt).coerceAtMost(30_000L))
-            attempt++
+            val delayMs = if (switchingUserAgent) {
+                200L
+            } else {
+                retryAfterMillis ?: (450L * transientAttempts).coerceAtMost(MAX_RETRY_AFTER_MS)
+            }
+            delay(delayMs)
         }
         if (lastHttpCode != null) {
-            error("Erreur HTTP $lastHttpCode lors du chargement de la playlist M3U/M3U8.")
+            throw M3uHttpException(lastHttpCode, formatHttpErrorMessage(lastHttpCode))
         }
         throw IllegalStateException(
             "Impossible de charger la playlist M3U/M3U8 : ${lastIo?.message ?: "délai d'attente dépassé"}",
             lastIo
         )
+    }
+
+    private fun formatHttpErrorMessage(code: Int): String = when (code) {
+        401 -> "Authentification refusée pour la playlist M3U/M3U8 (HTTP 401)."
+        403 -> "Accès refusé à la playlist M3U/M3U8 ou blocage WAF (HTTP 403)."
+        404 -> "Playlist M3U/M3U8 introuvable (HTTP 404)."
+        429 -> "Trop de requêtes vers le serveur M3U/M3U8 (HTTP 429)."
+        500 -> "Erreur interne du serveur M3U/M3U8 (HTTP 500)."
+        503 -> "Serveur M3U/M3U8 temporairement indisponible (HTTP 503)."
+        PlaybackDiagnostics.HTTP_PROVIDER_BLOCKED_884 ->
+            "Le fournisseur bloque le téléchargement direct M3U/get.php ou le User-Agent (HTTP 884). Connectez-vous via Xtream Codes API."
+        else -> "Erreur HTTP $code lors du chargement de la playlist M3U/M3U8."
     }
 
     private fun validatePlaylistBody(body: String, contentType: String, finalUrl: String) {
@@ -181,6 +225,7 @@ class M3uClient(private val httpClient: OkHttpClient) {
         if (cleaned.isEmpty() && !looksLikePlayableStreamEndpoint(finalUrl, contentType, cleaned)) {
             error("Réponse vide reçue du serveur M3U/M3U8.")
         }
+        XtreamClient.detectWafOrHtmlDiagnostic(cleaned)?.let { error(it) }
         if (lower.startsWith("<!doctype") || lower.startsWith("<html") || contentType.contains("text/html")) {
             error("Le serveur a renvoyé une page HTML d'erreur au lieu d'une playlist M3U/M3U8.")
         }

@@ -86,12 +86,14 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import com.example.data.iptv.PlaybackDiagnostics
 import com.example.data.local.ChannelEntity
 import com.example.data.model.BufferProfile
 import com.example.data.model.PlaybackRequest
@@ -145,9 +147,15 @@ fun LiliVideoPlayerScreen(
 
     var retryCounter by remember { mutableIntStateOf(0) }
     val streamParts = remember(resolvedUrl) { parseStreamUrlAndHeaders(resolvedUrl) }
+    val primaryUserAgent = streamParts.headers["User-Agent"] ?: userAgent
+    val userAgentCandidates = remember(primaryUserAgent) {
+        PlaybackDiagnostics.buildUserAgentCandidates(primaryUserAgent)
+    }
+    var userAgentIndex by remember(streamParts.cleanUrl, primaryUserAgent) { mutableIntStateOf(0) }
+    val activeUserAgent = userAgentCandidates.getOrElse(userAgentIndex) { primaryUserAgent }
 
-    val exoPlayer = remember(context, bufferProfile, userAgent, streamParts.headers) {
-        buildExoPlayer(context, bufferProfile, streamParts.headers["User-Agent"] ?: userAgent, streamParts.headers)
+    val exoPlayer = remember(context, bufferProfile, activeUserAgent, streamParts.headers) {
+        buildExoPlayer(context, bufferProfile, activeUserAgent, streamParts.headers)
     }
 
     BackHandler(enabled = channelDrawerOpen) {
@@ -174,7 +182,7 @@ fun LiliVideoPlayerScreen(
         }
     }
 
-    LaunchedEffect(streamParts.cleanUrl, retryCounter) {
+    LaunchedEffect(streamParts.cleanUrl, retryCounter, activeUserAgent) {
         if (streamParts.cleanUrl.isBlank()) return@LaunchedEffect
         errorMessage = null
         isBuffering = true
@@ -201,6 +209,24 @@ fun LiliVideoPlayerScreen(
 
             override fun onPlayerError(error: PlaybackException) {
                 isBuffering = false
+                val httpCode = generateSequence<Throwable>(error.cause) { it.cause }
+                    .filterIsInstance<HttpDataSource.InvalidResponseCodeException>()
+                    .firstOrNull()
+                    ?.responseCode
+                if (httpCode != null) {
+                    val analysis = PlaybackDiagnostics.analyzeHttpError(
+                        httpCode = httpCode,
+                        errorCodeName = error.errorCodeName,
+                        detail = error.cause?.message
+                    )
+                    if (analysis.shouldTryAlternateUserAgent && userAgentIndex + 1 < userAgentCandidates.size) {
+                        userAgentIndex += 1
+                        isBuffering = true
+                        return
+                    }
+                    errorMessage = analysis.message
+                    return
+                }
                 val causeDetail = error.cause?.message?.takeIf { it.isNotBlank() }
                 errorMessage = if (causeDetail != null) {
                     "Impossible de lire ce flux (${error.errorCodeName}) : $causeDetail"
@@ -812,8 +838,9 @@ private fun buildExoPlayer(
 
     val dataSourceFactory = OkHttpDataSource.Factory(okHttpClient)
         .setUserAgent(userAgent)
-    if (extraHeaders.isNotEmpty()) {
-        dataSourceFactory.setDefaultRequestProperties(extraHeaders)
+    val sanitizedHeaders = extraHeaders.filterKeys { !it.equals("User-Agent", ignoreCase = true) }
+    if (sanitizedHeaders.isNotEmpty()) {
+        dataSourceFactory.setDefaultRequestProperties(sanitizedHeaders)
     }
 
     val loadControl = DefaultLoadControl.Builder()

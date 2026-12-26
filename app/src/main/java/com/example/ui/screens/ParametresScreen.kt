@@ -459,6 +459,12 @@ fun ParametresScreen(
                                     contentDescription = "Actif",
                                     tint = palette.successBadge
                                 )
+                                Text(
+                                    text = "Défaut",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.successBadge,
+                                    fontWeight = FontWeight.SemiBold
+                                )
                             }
                         }
                         Text(
@@ -466,6 +472,15 @@ fun ParametresScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = palette.textSecondary
                         )
+                        if (sub.type == com.example.data.model.SubscriptionType.STALKER && sub.macAddress.isNotBlank()) {
+                            Text(
+                                text = "Portail : ${sub.serverUrl} • MAC : ${sub.macAddress}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                         Text(
                             text = "Statut : ${sub.status} • Exp. : ${sub.expirationDate}",
                             style = MaterialTheme.typography.labelSmall,

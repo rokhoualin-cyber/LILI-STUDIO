@@ -36,7 +36,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Expandable catalog entry for the LILI8K 4K / 3D cinematic backdrop library.
+ * Expandable catalog entry for the LILI8K 3D WebP (1600x900) and HD JPEG (1376x768) cinematic backdrop library.
  */
 data class BackdropCatalogItem(
     val index: Int,
@@ -444,7 +444,7 @@ fun CinematicBackdropLayer(
                 center = Offset(size.width * 0.12f, size.height * 0.28f),
                 radius = size.maxDimension * 0.52f
             )
-            if (motionEnabled) {
+            if (runMotion) {
                 ambientParticles.forEach { pt ->
                     val angle = particlePhase * pt.speedFactor + pt.phase
                     val x = size.width * pt.xFrac + sin(angle) * 26f

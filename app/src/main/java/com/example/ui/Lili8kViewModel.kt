@@ -25,11 +25,14 @@ import com.example.data.update.AppUpdateManager
 import com.example.ui.screens.StreamingPlatformSpec
 import com.example.ui.theme.PhoneBackdropStyle
 import com.example.ui.theme.PhoneColorPreset
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -72,7 +75,23 @@ class Lili8kViewModel(application: Application) : AndroidViewModel(application) 
     private val _uiState = MutableStateFlow(Lili8kUiState())
     val uiState: StateFlow<Lili8kUiState> = _uiState.asStateFlow()
 
+    private var syncJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            runCatching {
+                if (!preferences.isSilverVpnSeeded()) {
+                    repository.ensurePresetSilverVpnSubscription()
+                    preferences.markSilverVpnSeeded()
+                }
+            }
+        }
+    }
+
     val userSettings: StateFlow<UserSettings> = preferences.settingsFlow
+        .onEach { settings ->
+            repository.preferredUserAgent = settings.userAgent.ifBlank { "LILI8K-Player/1.0 (Android)" }
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UserSettings())
 
     val subscriptions: StateFlow<List<SubscriptionEntity>> = repository.subscriptions
@@ -211,7 +230,8 @@ class Lili8kViewModel(application: Application) : AndroidViewModel(application) 
             addSubscription(draft)
             return
         }
-        viewModelScope.launch {
+        syncJob?.cancel()
+        syncJob = viewModelScope.launch {
             _uiState.update {
                 it.copy(
                     isSyncing = true,
@@ -234,6 +254,7 @@ class Lili8kViewModel(application: Application) : AndroidViewModel(application) 
                     )
                 }
             }.onFailure { err ->
+                if (err is CancellationException) throw err
                 _uiState.update {
                     it.copy(
                         isSyncing = false,
@@ -246,7 +267,8 @@ class Lili8kViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun addSubscription(draft: SubscriptionDraft) {
-        viewModelScope.launch {
+        syncJob?.cancel()
+        syncJob = viewModelScope.launch {
             _uiState.update {
                 it.copy(
                     isSyncing = true,
@@ -271,6 +293,7 @@ class Lili8kViewModel(application: Application) : AndroidViewModel(application) 
                     )
                 }
             }.onFailure { err ->
+                if (err is CancellationException) throw err
                 _uiState.update {
                     it.copy(
                         isSyncing = false,
@@ -283,7 +306,8 @@ class Lili8kViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun syncSubscription(id: Long) {
-        viewModelScope.launch {
+        syncJob?.cancel()
+        syncJob = viewModelScope.launch {
             _uiState.update { it.copy(isSyncing = true, errorMessage = null, statusMessage = "Actualisation du catalogue...") }
             repository.syncSubscription(id)
                 .onSuccess { sub ->
@@ -295,6 +319,7 @@ class Lili8kViewModel(application: Application) : AndroidViewModel(application) 
                     }
                 }
                 .onFailure { err ->
+                    if (err is CancellationException) throw err
                     _uiState.update {
                         it.copy(
                             isSyncing = false,
@@ -327,10 +352,12 @@ class Lili8kViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun setActiveSubscription(id: Long) {
+        syncJob?.cancel()
         viewModelScope.launch {
             repository.setActiveSubscription(id)
             _uiState.update {
                 it.copy(
+                    isSyncing = false,
                     focusedBackdropUrl = null,
                     selectedVodDetail = null,
                     seriesEpisodes = emptyList(),
@@ -693,6 +720,14 @@ class Lili8kViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setPhoneBackdropRotationSeconds(seconds: Int) {
         viewModelScope.launch { preferences.setPhoneBackdropRotationSeconds(seconds) }
+    }
+
+    fun setBackdropMotionEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferences.setBackdropMotionEnabled(enabled) }
+    }
+
+    fun setSectionFixedBackdrop(sectionKey: String, backdropIndex: Int?) {
+        viewModelScope.launch { preferences.setSectionFixedBackdrop(sectionKey, backdropIndex) }
     }
 
     fun setBufferProfile(profile: BufferProfile) {

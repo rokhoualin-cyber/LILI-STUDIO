@@ -15,6 +15,7 @@ import com.example.data.smart.SmartProfile
 import com.example.ui.theme.PhoneBackdropStyle
 import com.example.ui.theme.PhoneColorPreset
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -104,6 +105,7 @@ class UserPreferencesRepository(private val context: Context) {
         val EPISODE_REMINDERS_ENABLED = booleanPreferencesKey("episode_reminders_enabled")
         val SECTION_FIXED_BACKDROPS_JSON = stringPreferencesKey("section_fixed_backdrops_json")
         val CUSTOM_BACKDROP_URI = stringPreferencesKey("custom_backdrop_uri")
+        val SILVERVPN_SEEDED = booleanPreferencesKey("silvervpn_seeded")
     }
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -283,6 +285,13 @@ class UserPreferencesRepository(private val context: Context) {
             }
             prefs[Keys.SECTION_FIXED_BACKDROPS_JSON] = json.encodeToString(current)
         }
+    }
+
+    suspend fun isSilverVpnSeeded(): Boolean =
+        context.dataStore.data.first()[Keys.SILVERVPN_SEEDED] ?: false
+
+    suspend fun markSilverVpnSeeded() {
+        context.dataStore.edit { prefs -> prefs[Keys.SILVERVPN_SEEDED] = true }
     }
 
     fun verifyPin(rawPin: String, storedHash: String): Boolean =

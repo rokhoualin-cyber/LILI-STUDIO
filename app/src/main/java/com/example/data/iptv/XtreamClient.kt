@@ -60,7 +60,10 @@ data class XtreamUrlCredentials(
     val password: String
 )
 
-class XtreamClient(private val httpClient: OkHttpClient) {
+class XtreamClient(
+    private val httpClient: OkHttpClient,
+    private val userAgentProvider: () -> String = { "LILI8K-Player/1.0 (Android)" }
+) {
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -72,9 +75,32 @@ class XtreamClient(private val httpClient: OkHttpClient) {
     private val adultKeywords = listOf("adult", "xxx", "18+", "+18", "erotic", "érotique")
 
     companion object {
+        private const val MAX_TRANSIENT_ATTEMPTS = 3
+        private const val MAX_RETRY_AFTER_MS = 15_000L
         private val RETRYABLE_HTTP_CODES = setOf(408, 429, 502, 503, 504)
         private val INVALID_STATUS_VALUES = setOf("banned", "disabled", "suspended", "blocked", "invalid", "unauthorized")
         private val MISSING_EXPIRY_TOKENS = setOf("", "null", "0", "-1", "unlimited", "never", "none", "n/a", "na", "false")
+        private val WAF_MARKERS = listOf(
+            "cf-browser-verification",
+            "cf-challenge",
+            "cloudflare",
+            "just a moment...",
+            "attention required",
+            "ddos-guard",
+            "captcha"
+        )
+
+        fun detectWafOrHtmlDiagnostic(body: String, httpCode: Int = 200): String? {
+            val sample = body.take(2048).lowercase(Locale.ROOT)
+            val isHtml = sample.contains("<!doctype") || sample.contains("<html")
+            if (WAF_MARKERS.any { sample.contains(it) }) {
+                return "Protection WAF/Cloudflare détectée (HTTP $httpCode). Vérifiez votre réseau, VPN ou User-Agent."
+            }
+            if (isHtml) {
+                return "Le serveur a renvoyé une page HTML au lieu de données JSON IPTV (HTTP $httpCode)."
+            }
+            return null
+        }
 
         /**
          * Extracts Xtream Codes credentials (baseUrl, username, password) from a direct
@@ -586,15 +612,27 @@ class XtreamClient(private val httpClient: OkHttpClient) {
         url: String,
         contextLabel: String
     ): HttpResponsePayload {
+        val uaCandidates = PlaybackDiagnostics.buildUserAgentCandidates(userAgentProvider())
         var lastIo: IOException? = null
         var lastHttpCode: Int? = null
-        var retryAfterMillis: Long? = null
-        var attempt = 1
+        var uaIndex = 0
+        var transientAttempts = 0
+
         while (true) {
+            kotlinx.coroutines.currentCoroutineContext().let { ctx ->
+                if (ctx[kotlinx.coroutines.Job]?.isCancelled == true) {
+                    throw CancellationException("Xtream request cancelled")
+                }
+            }
+            var retryAfterMillis: Long? = null
+            var switchingUserAgent = false
+            val currentUa = uaCandidates[uaIndex]
             try {
                 val request = Request.Builder()
                     .url(url)
-                    .header("User-Agent", "LILI-STUDIO-Player/1.0 (Android)")
+                    .header("User-Agent", currentUa)
+                    .header("Accept", "application/json, text/plain, */*")
+                    .header("Accept-Language", "fr-FR,fr;q=0.9,en;q=0.7,ar;q=0.5")
                     .build()
                 httpClient.newCall(request).execute().use { response ->
                     val code = response.code
@@ -604,22 +642,47 @@ class XtreamClient(private val httpClient: OkHttpClient) {
                     }
                     lastHttpCode = code
                     retryAfterMillis = responseRetryDelayMillis(response.header("Retry-After"))
-                    if (code in RETRYABLE_HTTP_CODES) {
-                        // Fall through to retry delay
-                    } else {
-                        val detail = when (code) {
-                            401, 403 -> "Identifiants Xtream invalides ou accès refusé (HTTP $code)."
-                            404 -> "Endpoint Xtream introuvable lors $contextLabel (HTTP 404)."
-                            else -> "Erreur serveur Xtream lors $contextLabel (HTTP $code)."
+                    val errBody = runCatching { response.body?.string().orEmpty() }.getOrDefault("")
+                    when {
+                        code in PlaybackDiagnostics.USER_AGENT_FALLBACK_HTTP_CODES && uaIndex < uaCandidates.lastIndex -> {
+                            uaIndex++
+                            switchingUserAgent = true
                         }
-                        error(detail)
+                        code in RETRYABLE_HTTP_CODES && transientAttempts < MAX_TRANSIENT_ATTEMPTS - 1 -> {
+                            transientAttempts++
+                        }
+                        else -> {
+                            detectWafOrHtmlDiagnostic(errBody, code)?.let {
+                                if (code == 403 || code == 503 || code == PlaybackDiagnostics.HTTP_PROVIDER_BLOCKED_884) {
+                                    error(it)
+                                }
+                            }
+                            val detail = when (code) {
+                                401 -> "Identifiants Xtream invalides (HTTP 401). Vérifiez l'utilisateur et le mot de passe."
+                                403 -> "Accès Xtream interdit par le serveur ou un pare-feu WAF (HTTP 403)."
+                                404 -> "Endpoint Xtream introuvable lors $contextLabel (HTTP 404)."
+                                429 -> "Trop de requêtes Xtream simultanées (HTTP 429). Patientez quelques instants."
+                                500 -> "Erreur interne du serveur Xtream lors $contextLabel (HTTP 500)."
+                                503 -> "Serveur Xtream temporairement saturé ou indisponible (HTTP 503)."
+                                PlaybackDiagnostics.HTTP_PROVIDER_BLOCKED_884 ->
+                                    "Blocage fournisseur lors $contextLabel (HTTP 884). Essayez un autre User-Agent (ex: IPTVSmartersPlayer) ou vérifiez votre VPN/réseau."
+                                else -> "Erreur serveur Xtream lors $contextLabel (HTTP $code)."
+                            }
+                            error(detail)
+                        }
                     }
                 }
             } catch (io: IOException) {
                 lastIo = io
+                if (transientAttempts >= MAX_TRANSIENT_ATTEMPTS - 1) break
+                transientAttempts++
             }
-            delay(retryAfterMillis ?: (1000L * attempt).coerceAtMost(30_000L))
-            attempt++
+            val delayMs = if (switchingUserAgent) {
+                200L
+            } else {
+                retryAfterMillis ?: (450L * transientAttempts).coerceAtMost(MAX_RETRY_AFTER_MS)
+            }
+            delay(delayMs)
         }
         if (lastHttpCode != null) {
             error("Erreur serveur Xtream lors $contextLabel (HTTP $lastHttpCode).")
@@ -631,7 +694,7 @@ class XtreamClient(private val httpClient: OkHttpClient) {
     }
 
     private fun responseRetryDelayMillis(header: String?): Long? =
-        header?.trim()?.toLongOrNull()?.let { seconds -> (seconds * 1_000L).coerceIn(1_000L, 120_000L) }
+        header?.trim()?.toLongOrNull()?.let { seconds -> (seconds * 1_000L).coerceIn(1_000L, MAX_RETRY_AFTER_MS) }
 
     private fun deriveBaseUrlFromFinalUrl(finalUrl: HttpUrl, fallback: String): String {
         val raw = finalUrl.newBuilder().query(null).fragment(null).build().toString().trimEnd('/')

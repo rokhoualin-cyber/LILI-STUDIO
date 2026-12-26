@@ -14,16 +14,31 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
+import okhttp3.Cookie
+import okhttp3.CookieJar
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
 import java.net.URLDecoder
 import java.net.URLEncoder
+import java.net.UnknownHostException
+import javax.net.ssl.SSLException
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.ConcurrentHashMap
 
 data class StalkerSyncResult(
     val channels: List<ChannelEntity>,
     val vodItems: List<VodItemEntity>
 )
+
+private data class StalkerCookieTag(val sessionKey: String, val mac: String)
+
+private class StalkerAuthExpiredException(message: String) : IllegalStateException(message)
 
 class StalkerClient(private val httpClient: OkHttpClient) {
 
@@ -32,7 +47,76 @@ class StalkerClient(private val httpClient: OkHttpClient) {
         isLenient = true
     }
 
+    private val sessionMutexes = ConcurrentHashMap<String, Mutex>()
+    private val activeTokens = ConcurrentHashMap<String, String>()
+    private val sessionCookies = ConcurrentHashMap<String, ConcurrentHashMap<String, String>>()
+    private val resolvedEndpoints = ConcurrentHashMap<String, String>()
+
+    /**
+     * Strict per-session (endpoint + MAC) cookie store using CookieJar.NO_COOKIES so two
+     * Stalker subscriptions sharing the same portal host never contaminate each other's
+     * PHPSESSID or STB session cookies.
+     */
+    private val wireClient: OkHttpClient = httpClient.newBuilder()
+        .cookieJar(CookieJar.NO_COOKIES)
+        .addNetworkInterceptor { chain ->
+            val req = chain.request()
+            val tag = req.tag(StalkerCookieTag::class.java)
+            if (tag == null) {
+                chain.proceed(req)
+            } else {
+                val jar = sessionCookies.getOrPut(tag.sessionKey) { ConcurrentHashMap() }
+                val mergedParts = linkedMapOf<String, String>()
+                jar.forEach { (k, v) -> mergedParts[k] = v }
+                // Allow caller-supplied Cookie headers (if any) without overriding mandatory STB params
+                req.header("Cookie").orEmpty().split(';').forEach { pair ->
+                    val eq = pair.indexOf('=')
+                    if (eq > 0) {
+                        val k = pair.substring(0, eq).trim()
+                        val v = pair.substring(eq + 1).trim()
+                        if (k.isNotEmpty()) mergedParts[k] = v
+                    }
+                }
+                mergedParts["mac"] = tag.mac
+                mergedParts["stb_lang"] = "fr"
+                mergedParts["timezone"] = "Europe/Paris"
+                val mergedHeader = mergedParts.entries.joinToString("; ") { "${it.key}=${it.value}" }
+                val response = chain.proceed(req.newBuilder().header("Cookie", mergedHeader).build())
+                val now = System.currentTimeMillis()
+                response.headers("Set-Cookie").forEach { rawCookie ->
+                    val parsed = Cookie.parse(req.url, rawCookie)
+                    if (parsed != null) {
+                        if (parsed.expiresAt <= now || parsed.value.isEmpty()) {
+                            jar.remove(parsed.name)
+                        } else {
+                            jar[parsed.name] = parsed.value
+                        }
+                    }
+                }
+                response
+            }
+        }
+        .build()
+
+    fun clearSession(portalUrl: String, macAddress: String) {
+        val mac = normalizeMac(macAddress)
+        val baseKey = "${normalizeBaseKey(portalUrl)}|$mac"
+        val resolved = resolvedEndpoints.remove(baseKey)
+        val endpoints = buildSet {
+            addAll(resolvePortalEndpointCandidates(portalUrl))
+            if (resolved != null) add(resolved)
+        }
+        endpoints.forEach { ep ->
+            val key = "$ep|$mac"
+            activeTokens.remove(key)
+            sessionCookies.remove(key)
+            sessionMutexes.remove(key)
+        }
+    }
+
     companion object {
+        private const val MAX_TRANSIENT_ATTEMPTS = 3
+        private const val MAX_RETRY_AFTER_MS = 15_000L
         private val RETRYABLE_HTTP_CODES = setOf(408, 429, 502, 503, 504)
         private val STREAM_CMD_PREFIXES = listOf("ffmpeg ", "ffrt ", "auto ")
         const val STALKER_CMD_SCHEME = "stalker-cmd://"
@@ -62,9 +146,8 @@ class StalkerClient(private val httpClient: OkHttpClient) {
         portalUrl: String,
         macAddress: String
     ): StalkerSyncResult = withContext(Dispatchers.IO) {
-        val endpoint = resolvePortalEndpoint(portalUrl)
         val mac = normalizeMac(macAddress)
-        val token = handshake(endpoint, mac)
+        val (endpoint, token) = resolveAndHandshake(portalUrl, mac)
 
         // Some Ministra/Stalker portals require get_profile to activate the STB session token;
         // treat unsupported empty responses as non-fatal, but surface explicit account blocks.
@@ -79,7 +162,7 @@ class StalkerClient(private val httpClient: OkHttpClient) {
             // explicit 404 is optional; never hide rate limits or server failures.
             val message = error.message.orEmpty()
             if (message.contains("HTTP 404", ignoreCase = true) ||
-                Regex("""\\bHTTP 5\\d{2}\\b""").containsMatchIn(message)
+                Regex("""\bHTTP 5\d{2}\b""").containsMatchIn(message)
             ) {
                 // Category metadata is optional when a portal endpoint is absent
                 // or its server is failing; rate limits are retried in callStalkerStrict.
@@ -120,15 +203,20 @@ class StalkerClient(private val httpClient: OkHttpClient) {
             return@withContext normalizedCmd
         }
 
-        val endpoint = resolvePortalEndpoint(portalUrl)
         val mac = normalizeMac(macAddress)
-        val token = handshake(endpoint, mac)
+        val (endpoint, token) = resolveAndHandshake(portalUrl, mac)
         verifyProfileNonFatal(endpoint, mac, token)
 
         val type = if (isVod) "vod" else "itv"
         val encodedCmd = URLEncoder.encode(trimmedCmd, "UTF-8")
         val url = "$endpoint?type=$type&action=create_link&cmd=$encodedCmd&series=&forced_storage=0&disable_ad=0&JsHttpRequest=1-xml"
-        val responseObj = callStalkerStrict(url, mac, token, contextLabel = "de création du lien Stalker")
+        val responseObj = callStalkerWithRefresh(
+            url = url,
+            endpoint = endpoint,
+            mac = mac,
+            initialToken = token,
+            contextLabel = "de création du lien Stalker"
+        )
         val js = responseObj["js"] as? JsonObject
         val resolvedRaw = js?.str("cmd").orEmpty()
         val resolvedCleaned = stripCommandPrefix(resolvedRaw)
@@ -157,9 +245,8 @@ class StalkerClient(private val httpClient: OkHttpClient) {
         seriesExternalId: String,
         fallbackCmd: String = ""
     ): List<EpisodeEntity> = withContext(Dispatchers.IO) {
-        val endpoint = resolvePortalEndpoint(portalUrl)
         val mac = normalizeMac(macAddress)
-        val token = handshake(endpoint, mac)
+        val (endpoint, token) = resolveAndHandshake(portalUrl, mac)
         verifyProfileNonFatal(endpoint, mac, token)
 
         fun toEpisode(item: JsonObject, index: Int, seasonNumber: Int): EpisodeEntity? {
@@ -265,10 +352,11 @@ class StalkerClient(private val httpClient: OkHttpClient) {
         // Portals sometimes omit IDs: use the serialized item as a stable fallback key.
         // Stop only on an empty page or a page whose complete contents were already seen.
         while (true) {
-            val response = callStalkerStrict(
-                "$baseUrl&p=$page&JsHttpRequest=1-xml",
-                mac,
-                token,
+            val response = callStalkerWithRefresh(
+                url = "$baseUrl&p=$page&JsHttpRequest=1-xml",
+                endpoint = baseUrl.substringBefore('?'),
+                mac = mac,
+                initialToken = token,
                 contextLabel = "$contextLabel (page $page)"
             )
             val js = response["js"]
@@ -305,6 +393,36 @@ class StalkerClient(private val httpClient: OkHttpClient) {
         return collected
     }
 
+    private suspend fun resolveAndHandshake(portalUrl: String, mac: String): Pair<String, String> {
+        val baseKey = "${normalizeBaseKey(portalUrl)}|$mac"
+        val cachedEndpoint = resolvedEndpoints[baseKey]
+        val candidates = buildList {
+            if (cachedEndpoint != null) add(cachedEndpoint)
+            resolvePortalEndpointCandidates(portalUrl).forEach { if (it !in this) add(it) }
+        }
+        var lastError: Throwable? = null
+        for (idx in candidates.indices) {
+            val candidate = candidates[idx]
+            try {
+                val token = handshake(candidate, mac)
+                resolvedEndpoints[baseKey] = candidate
+                return candidate to token
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (err: Throwable) {
+                lastError = err
+                val msg = err.message.orEmpty()
+                val shouldProbeNext = idx + 1 < candidates.size && (
+                    msg.contains("HTTP 404", ignoreCase = true) ||
+                        msg.contains("JSON attendu", ignoreCase = true) ||
+                        msg.contains("HTML", ignoreCase = true)
+                    )
+                if (!shouldProbeNext) throw err
+            }
+        }
+        throw lastError ?: IllegalStateException("Échec de connexion au portail Stalker.")
+    }
+
     private suspend fun handshake(endpoint: String, mac: String): String {
         val url = "$endpoint?type=stb&action=handshake&token=&JsHttpRequest=1-xml"
         val obj = callStalkerStrict(url, mac, null, contextLabel = "d'authentification Stalker")
@@ -312,7 +430,37 @@ class StalkerClient(private val httpClient: OkHttpClient) {
             ?: error("Échec du handshake Stalker : réponse portail invalide ou adresse MAC refusée.")
         val token = js.str("token")?.takeIf { it.isNotBlank() }
             ?: error("Échec du handshake Stalker : jeton d'accès manquant.")
+        activeTokens["$endpoint|$mac"] = token
         return token
+    }
+
+    private suspend fun refreshTokenShared(endpoint: String, mac: String, expiredToken: String?): String {
+        val key = "$endpoint|$mac"
+        val mutex = sessionMutexes.getOrPut(key) { Mutex() }
+        return mutex.withLock {
+            val current = activeTokens[key]
+            if (!current.isNullOrBlank() && current != expiredToken) {
+                return@withLock current
+            }
+            handshake(endpoint, mac)
+        }
+    }
+
+    private suspend fun callStalkerWithRefresh(
+        url: String,
+        endpoint: String,
+        mac: String,
+        initialToken: String,
+        contextLabel: String
+    ): JsonObject {
+        val sessionKey = "$endpoint|$mac"
+        val firstToken = activeTokens[sessionKey]?.takeIf { it.isNotBlank() } ?: initialToken
+        return try {
+            callStalkerStrict(url, mac, firstToken, contextLabel)
+        } catch (expired: StalkerAuthExpiredException) {
+            val freshToken = refreshTokenShared(endpoint, mac, firstToken)
+            callStalkerStrict(url, mac, freshToken, contextLabel)
+        }
     }
 
     private suspend fun verifyProfileNonFatal(endpoint: String, mac: String, token: String) {
@@ -340,7 +488,13 @@ class StalkerClient(private val httpClient: OkHttpClient) {
 
     private suspend fun fetchGenres(endpoint: String, mac: String, token: String): Map<String, String> {
         val url = "$endpoint?type=itv&action=get_genres&JsHttpRequest=1-xml"
-        val obj = callStalkerStrict(url, mac, token, contextLabel = "des catégories Stalker")
+        val obj = callStalkerWithRefresh(
+            url = url,
+            endpoint = endpoint,
+            mac = mac,
+            initialToken = token,
+            contextLabel = "des catégories Stalker"
+        )
         val arr = obj["js"] as? JsonArray ?: return emptyMap()
         return arr.mapNotNull { elem ->
             val g = elem as? JsonObject ?: return@mapNotNull null
@@ -431,7 +585,8 @@ class StalkerClient(private val httpClient: OkHttpClient) {
                 id to title
             }
         } catch (t: Throwable) {
-            if (t is kotlinx.coroutines.CancellationException) throw t
+            if (t is CancellationException) throw t
+            if (t is StalkerAuthExpiredException || t.message.orEmpty().contains("HTTP 401") || t.message.orEmpty().contains("HTTP 403")) throw t
             emptyList()
         }
 
@@ -572,80 +727,128 @@ class StalkerClient(private val httpClient: OkHttpClient) {
     ): JsonObject {
         var lastIo: IOException? = null
         var lastHttpCode: Int? = null
-        var retryAfterMillis: Long? = null
+        var transientAttempts = 0
 
-        var attempt = 1
         while (true) {
+            kotlinx.coroutines.currentCoroutineContext().let { ctx ->
+                if (ctx[kotlinx.coroutines.Job]?.isCancelled == true) {
+                    throw CancellationException("Stalker request cancelled")
+                }
+            }
+            var retryAfterMillis: Long? = null
             try {
+                val endpointKey = "${url.substringBefore('?')}|$mac"
                 val builder = Request.Builder()
                     .url(url)
+                    .tag(StalkerCookieTag::class.java, StalkerCookieTag(sessionKey = endpointKey, mac = mac))
                     .header("User-Agent", "Mozilla/5.0 (QtEmbedded; U; Linux; C) AppleWebKit/533.3 (KHTML, like Gecko) MAG200 stbapp ver: 2 rev: 250 Safari/533.3")
                     .header("X-User-Agent", "Model: MAG250; Link: WiFi")
-                    .header("Cookie", "mac=$mac; stb_lang=fr; timezone=Europe/Paris")
+                    .header("Accept", "application/json, text/plain, */*")
                 if (!token.isNullOrBlank()) {
                     builder.header("Authorization", "Bearer $token")
                 }
 
-                httpClient.newCall(builder.build()).execute().use { resp ->
+                wireClient.newCall(builder.build()).execute().use { resp ->
                     val code = resp.code
                     if (resp.isSuccessful) {
                         val body = resp.body?.string().orEmpty().trim()
                         if (body.isEmpty()) {
                             error("Réponse vide du portail Stalker lors $contextLabel.")
                         }
+                        XtreamClient.detectWafOrHtmlDiagnostic(body, code)?.let { error(it) }
                         val parsed = runCatching { json.parseToJsonElement(body).jsonObject }
                             .getOrElse { error("Réponse Stalker invalide lors $contextLabel (JSON attendu).") }
                         val textError = parsed.str("text")
                         if (!textError.isNullOrBlank() && textError.contains("Authorization failed", ignoreCase = true)) {
+                            if (!token.isNullOrBlank()) {
+                                throw StalkerAuthExpiredException("Authentification Stalker expirée ($textError).")
+                            }
                             error("Authentification Stalker refusée ($textError).")
                         }
                         return parsed
                     }
                     lastHttpCode = code
                     retryAfterMillis = responseRetryDelayMillis(resp.header("Retry-After"))
-                    if (code in RETRYABLE_HTTP_CODES) {
-                        // Retry transient server error
+                    if (code == 401 && !token.isNullOrBlank()) {
+                        throw StalkerAuthExpiredException("Adresse MAC Stalker refusée ou jeton expiré (HTTP 401).")
+                    }
+                    if (code in RETRYABLE_HTTP_CODES && transientAttempts < MAX_TRANSIENT_ATTEMPTS - 1) {
+                        transientAttempts++
                     } else {
                         val detail = when (code) {
-                            401, 403 -> "Adresse MAC Stalker refusée ou accès non autorisé (HTTP $code)."
+                            401 -> "Adresse MAC Stalker refusée ou jeton expiré (HTTP 401)."
+                            403 -> "Accès Stalker interdit ou bloqué par WAF (HTTP 403)."
                             404 -> "Portail Stalker introuvable (HTTP 404). Vérifiez l'URL."
+                            429 -> "Trop de requêtes vers le portail Stalker (HTTP 429)."
+                            500 -> "Erreur interne du portail Stalker lors $contextLabel (HTTP 500)."
+                            503 -> "Portail Stalker temporairement indisponible (HTTP 503)."
+                            PlaybackDiagnostics.HTTP_PROVIDER_BLOCKED_884 ->
+                                "Accès Stalker bloqué par le fournisseur (HTTP 884). Vérifiez l'adresse MAC, le User-Agent STB ou votre réseau."
                             else -> "Erreur portail Stalker lors $contextLabel (HTTP $code)."
                         }
                         error(detail)
                     }
                 }
+            } catch (authExpired: StalkerAuthExpiredException) {
+                throw authExpired
+            } catch (dns: UnknownHostException) {
+                throw IllegalStateException(
+                    "Domaine du portail Stalker introuvable (erreur DNS) lors $contextLabel. Vérifiez l'URL (${dns.message ?: "hôte inconnu"}) et votre connexion Internet.",
+                    dns
+                )
+            } catch (ssl: SSLException) {
+                throw IllegalStateException(
+                    "Erreur SSL/TLS avec le portail Stalker lors $contextLabel : ${ssl.message ?: "certificat invalide"}.",
+                    ssl
+                )
             } catch (io: IOException) {
                 lastIo = io
+                if (transientAttempts >= MAX_TRANSIENT_ATTEMPTS - 1) break
+                transientAttempts++
             }
-            delay(retryAfterMillis ?: (1000L * attempt).coerceAtMost(30_000L))
-            attempt++
+            delay(retryAfterMillis ?: (400L * transientAttempts).coerceAtMost(MAX_RETRY_AFTER_MS))
         }
 
         if (lastHttpCode != null) {
             error("Erreur portail Stalker lors $contextLabel (HTTP $lastHttpCode).")
         }
+        val ioDetail = when (val io = lastIo) {
+            is ConnectException -> "serveur injoignable ou connexion refusée (${io.message ?: "port fermé"})"
+            is SocketTimeoutException -> "délai d'attente dépassé (le serveur ne répond pas)"
+            else -> io?.message ?: "délai d'attente dépassé"
+        }
         throw IllegalStateException(
-            "Connexion Stalker impossible lors $contextLabel : ${lastIo?.message ?: "délai d'attente dépassé"}",
+            "Connexion Stalker impossible lors $contextLabel : $ioDetail",
             lastIo
         )
     }
 
     private fun responseRetryDelayMillis(header: String?): Long? =
-        header?.trim()?.toLongOrNull()?.let { seconds -> (seconds * 1_000L).coerceIn(1_000L, 120_000L) }
+        header?.trim()?.toLongOrNull()?.let { seconds -> (seconds * 1_000L).coerceIn(1_000L, MAX_RETRY_AFTER_MS) }
 
-    private fun resolvePortalEndpoint(raw: String): String {
+    private fun normalizeBaseKey(raw: String): String {
+        var cleaned = raw.trim().trimEnd('/').lowercase()
+        if (!cleaned.startsWith("http://") && !cleaned.startsWith("https://")) {
+            cleaned = "http://$cleaned"
+        }
+        return cleaned
+    }
+
+    private fun resolvePortalEndpointCandidates(raw: String): List<String> {
         var cleaned = raw.trim().trimEnd('/')
         if (!cleaned.startsWith("http://", ignoreCase = true) && !cleaned.startsWith("https://", ignoreCase = true)) {
             cleaned = "http://$cleaned"
         }
         return when {
-            cleaned.endsWith("/portal.php", ignoreCase = true) -> cleaned
-            cleaned.endsWith(".php", ignoreCase = true) -> cleaned
-            // The common MAG portal base is /c/; keep that path segment.
-            // Removing it routes requests to the host root and breaks portals
-            // that serve their API from /c/portal.php.
-            cleaned.endsWith("/c", ignoreCase = true) -> "$cleaned/portal.php"
-            else -> "$cleaned/portal.php"
+            cleaned.endsWith("/portal.php", ignoreCase = true) -> listOf(cleaned)
+            cleaned.endsWith(".php", ignoreCase = true) -> listOf(cleaned)
+            // Keep /c/ segment for classic Ministra/MAG portals.
+            cleaned.endsWith("/c", ignoreCase = true) -> listOf("$cleaned/portal.php")
+            else -> listOf(
+                "$cleaned/portal.php",
+                "$cleaned/server/load.php",
+                "$cleaned/c/portal.php"
+            )
         }
     }
 

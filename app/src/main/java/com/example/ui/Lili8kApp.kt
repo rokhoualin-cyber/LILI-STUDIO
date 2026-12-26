@@ -79,6 +79,7 @@ import com.example.data.model.ChannelSection
 import com.example.data.model.SubscriptionDraft
 import com.example.ui.components.CinematicBackdropLayer
 import com.example.ui.components.Lili8kLogo
+import com.example.ui.components.LiliBackdrops
 import com.example.ui.components.TopSystemStatusPill
 import com.example.ui.components.liliFocusableCard
 import com.example.ui.dialogs.AddSubscriptionDialog
@@ -221,7 +222,11 @@ fun Lili8kApp(
                 } else {
                     userSettings.backdropRotationSeconds
                 },
-                phoneBackdropStyle = userSettings.phoneBackdropStyle
+                phoneBackdropStyle = userSettings.phoneBackdropStyle,
+                motionEnabled = userSettings.backdropMotionEnabled,
+                fixedBackdropIndex = userSettings.sectionFixedBackdrops[currentTab.name]
+                    ?: LiliBackdrops.sectionDefaultBackdropIndex(currentTab.name),
+                customBackdropUri = userSettings.customBackdropUri
             )
 
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -673,7 +678,9 @@ fun Lili8kApp(
                                         onSetBufferProfile = viewModel::setBufferProfile,
                                         onToggleHardwareDecoding = viewModel::setHardwareDecoding,
                                         onToggleAutoUpdates = viewModel::setAutoCheckUpdates,
-                                        onCheckUpdates = { viewModel.checkForUpdates(manual = true) }
+                                        onCheckUpdates = { viewModel.checkForUpdates(manual = true) },
+                                        onSetSectionFixedBackdrop = viewModel::setSectionFixedBackdrop,
+                                        onSetBackdropMotionEnabled = viewModel::setBackdropMotionEnabled
                                     )
                                 }
                             }

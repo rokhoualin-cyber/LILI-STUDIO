@@ -40,21 +40,28 @@ class IptvRepository(
 ) {
 
     companion object {
+        const val PRESET_SILVERVPN_NAME = "SilverVPN"
+        const val PRESET_SILVERVPN_URL = "http://Silvervpn.me:80"
+        const val PRESET_SILVERVPN_MAC = "00:1A:79:E9:7F:28"
+
+        val sharedCookieJar = com.example.data.iptv.SessionCookieJar()
+
         fun defaultHttpClient(): OkHttpClient = OkHttpClient.Builder()
-            .connectTimeout(0, TimeUnit.MILLISECONDS)
-            // IPTV playlists can be very large or slow. Do not cut off a valid sync
-            // because of an arbitrary idle or total-call timeout.
-            .readTimeout(0, TimeUnit.MILLISECONDS)
-            .callTimeout(0, TimeUnit.MILLISECONDS)
-            .writeTimeout(0, TimeUnit.MILLISECONDS)
+            .cookieJar(sharedCookieJar)
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(60, TimeUnit.SECONDS)
+            .writeTimeout(20, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .followRedirects(true)
             .followSslRedirects(true)
             .build()
     }
 
-    private val m3uClient = M3uClient(httpClient)
-    private val xtreamClient = XtreamClient(httpClient)
+    @Volatile
+    var preferredUserAgent: String = "LILI8K-Player/1.0 (Android)"
+
+    private val m3uClient = M3uClient(httpClient) { preferredUserAgent }
+    private val xtreamClient = XtreamClient(httpClient) { preferredUserAgent }
     private val stalkerClient = StalkerClient(httpClient)
 
     // Preserve structured concurrency: cancellation must propagate, not become Result.failure.
@@ -259,11 +266,33 @@ class IptvRepository(
             }
 
             SubscriptionType.M3U, SubscriptionType.M3U8 -> {
-                val res = m3uClient.fetchAndParse(
-                    subscriptionId = sub.id,
-                    rawUrl = sub.serverUrl,
-                    subscriptionName = sub.name
-                )
+                val embeddedXtream = XtreamClient.extractCredentialsFromUrl(sub.serverUrl)
+                val res = try {
+                    m3uClient.fetchAndParse(
+                        subscriptionId = sub.id,
+                        rawUrl = sub.serverUrl,
+                        subscriptionName = sub.name,
+                        preferredUserAgent = preferredUserAgent
+                    )
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (err: Throwable) {
+                    val isProviderBlock = (err is com.example.data.iptv.M3uHttpException &&
+                        (err.httpCode == com.example.data.iptv.PlaybackDiagnostics.HTTP_PROVIDER_BLOCKED_884 ||
+                            err.httpCode == 403 ||
+                            err.httpCode == 404)) ||
+                        err.message?.contains("884") == true
+                    if (embeddedXtream != null && isProviderBlock) {
+                        val upgradedSub = sub.copy(
+                            type = SubscriptionType.XTREAM,
+                            serverUrl = embeddedXtream.baseUrl,
+                            username = embeddedXtream.username,
+                            password = embeddedXtream.password
+                        )
+                        return syncSubscriptionInternal(upgradedSub)
+                    }
+                    throw err
+                }
                 val updated = sub.copy(
                     status = "Actif",
                     expirationDate = sub.expirationDate.ifBlank { "Sans expiration" },
@@ -388,18 +417,72 @@ class IptvRepository(
         db.subscriptionDao().setActive(id)
     }
 
+    /**
+     * Adds the SilverVPN Stalker/MAG portal entry once as an independent subscription
+     * without overwriting, deleting, or displacing any existing user subscription.
+     */
+    suspend fun ensurePresetSilverVpnSubscription(): SubscriptionEntity {
+        val existingList = db.subscriptionDao().getAllOnce()
+        val normalizedTargetUrl = normalizePresetUrl(PRESET_SILVERVPN_URL)
+        val normalizedTargetMac = PRESET_SILVERVPN_MAC.trim().uppercase(Locale.ROOT)
+        val existing = existingList.firstOrNull { sub ->
+            sub.type == SubscriptionType.STALKER &&
+                normalizePresetUrl(sub.serverUrl) == normalizedTargetUrl &&
+                sub.macAddress.trim().uppercase(Locale.ROOT) == normalizedTargetMac
+        }
+        if (existing != null) return existing
+
+        val hasActiveSubscription = existingList.any { it.isActive }
+        val preset = SubscriptionEntity(
+            name = PRESET_SILVERVPN_NAME,
+            type = SubscriptionType.STALKER,
+            serverUrl = PRESET_SILVERVPN_URL,
+            username = "",
+            password = "",
+            macAddress = PRESET_SILVERVPN_MAC,
+            epgUrl = "",
+            expirationDate = "Non vérifiée",
+            isActive = !hasActiveSubscription,
+            isDemo = false,
+            status = "Prêt à synchroniser (MAC)"
+        )
+        val newId = db.subscriptionDao().insert(preset)
+        return preset.copy(id = newId)
+    }
+
+    private fun normalizePresetUrl(url: String): String {
+        val trimmed = url.trim().trimEnd('/').lowercase(Locale.ROOT)
+        return trimmed.removeSuffix(":80")
+    }
+
     suspend fun deleteSubscription(id: Long) {
+        var deletedTarget: SubscriptionEntity? = null
+        var remaining: List<SubscriptionEntity> = emptyList()
         db.withTransaction {
-            val target = db.subscriptionDao().getById(id)
+            deletedTarget = db.subscriptionDao().getById(id)
             db.channelDao().deleteBySubscription(id)
             db.vodDao().deleteBySubscription(id)
             db.episodeDao().deleteBySubscription(id)
             db.subscriptionDao().deleteById(id)
-            if (target?.isActive == true) {
-                val fallback = db.subscriptionDao().getAllOnce().firstOrNull()
+            remaining = db.subscriptionDao().getAllOnce()
+            if (deletedTarget?.isActive == true) {
+                val fallback = remaining.firstOrNull()
                 if (fallback != null) {
                     db.subscriptionDao().setActive(fallback.id)
                 }
+            }
+        }
+        val target = deletedTarget
+        if (target?.type == SubscriptionType.STALKER) {
+            val targetUrl = normalizePresetUrl(target.serverUrl)
+            val targetMac = target.macAddress.trim().uppercase(Locale.ROOT)
+            val stillInUse = remaining.any { sub ->
+                sub.type == SubscriptionType.STALKER &&
+                    normalizePresetUrl(sub.serverUrl) == targetUrl &&
+                    sub.macAddress.trim().uppercase(Locale.ROOT) == targetMac
+            }
+            if (!stillInUse) {
+                stalkerClient.clearSession(target.serverUrl, target.macAddress)
             }
         }
     }
