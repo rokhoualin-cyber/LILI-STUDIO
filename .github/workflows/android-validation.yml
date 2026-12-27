@@ -3,6 +3,7 @@ name: Android validation
 on:
   push:
     branches:
+      - main
       - fix/subscription-auth-validation
   pull_request:
     branches:
