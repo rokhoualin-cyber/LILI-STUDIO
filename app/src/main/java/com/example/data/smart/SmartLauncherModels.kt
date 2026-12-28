@@ -6,7 +6,7 @@ import kotlinx.serialization.Serializable
 data class SmartProfile(
     val id: String,
     val name: String,
-    val accentHex: Long = 0xFFFFD54F,
+    val accentHex: Long = 0xFFF3E27A,
     val isKidsMode: Boolean = false
 )
 

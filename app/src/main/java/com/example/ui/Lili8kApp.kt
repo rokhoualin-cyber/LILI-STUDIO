@@ -1044,7 +1044,7 @@ fun Lili8kApp(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Color(0xFF050B18)),
+                        .background(Color(0xFF04120F)),
                     contentAlignment = Alignment.Center
                 ) {
                     Lili8kLogo(

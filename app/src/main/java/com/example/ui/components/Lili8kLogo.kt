@@ -49,8 +49,8 @@ import com.example.ui.theme.SilverMist
 import com.example.ui.theme.SoftGold
 
 /**
- * Brand-new LILI8K luxury identity logo & wordmark:
- * Pairs the sculpted 3D metallic silver, champagne gold & violet crystal aperture emblem
+ * LILI STUDIO ? Aurora Glass ? identity logo & wordmark:
+ * Pairs the folded prism-L aurora ribbon emblem (abyss, glacier mint, arctic cyan & lemon)
  * with a refined editorial Cinzel/Outfit wordmark.
  */
 @Composable
@@ -176,7 +176,7 @@ fun Lili8kEmblem(modifier: Modifier = Modifier) {
                 spotColor = palette.primary.copy(alpha = glowAlpha * 0.7f)
             )
             .clip(shape)
-            .background(Color(0xFF060814))
+            .background(Color(0xFF04120F))
             .border(
                 BorderStroke(
                     width = 1.2.dp,

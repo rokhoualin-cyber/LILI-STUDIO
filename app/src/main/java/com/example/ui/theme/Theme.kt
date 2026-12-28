@@ -32,7 +32,7 @@ data class LiliPalette(
     val successBadge: Color = EmeraldSuccess
 )
 
-// Exact original Android TV Palette (100% preserved)
+// Aurora Glass Android TV Palette (symbol names preserved for tests)
 val TvPalette = LiliPalette(
     background = MidnightSapphire,
     surface = DeepNavy,
@@ -73,12 +73,12 @@ fun phonePaletteFor(preset: PhoneColorPreset): LiliPalette = when (preset) {
         surfaceVariant = PhoneEmeraldContainer,
         primary = PhonePlatinum,
         primarySoft = PhonePlatinumSoft,
-        primaryMuted = Color(0xFF34D399),
-        secondary = Color(0xFF14B8A6),
+        primaryMuted = Color(0xFF5FE8D2),
+        secondary = Color(0xFF38D9E8),
         secondaryLight = PhonePlatinumSoft,
         borderSubtle = PhonePlatinumBorder,
         textPrimary = PureIvory,
-        textSecondary = Color(0xFFA7F3D0),
+        textSecondary = Color(0xFFC8F7EE),
         surfaceGlass = PhoneEmeraldGlass,
         surfaceGlassElevated = PhoneEmeraldGlassElevated,
         surfaceCard = PhoneEmeraldCard
@@ -156,7 +156,7 @@ private fun phoneColorScheme(palette: LiliPalette): ColorScheme = darkColorSchem
 )
 
 object ColorTokens {
-    val SubtleDivider = Color(0x26CBD5E1)
+    val SubtleDivider = Color(0x269FF3E4)
 }
 
 val Lili8kShapes = Shapes(

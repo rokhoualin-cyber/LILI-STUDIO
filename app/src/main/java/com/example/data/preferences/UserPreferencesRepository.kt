@@ -56,7 +56,7 @@ data class UserSettings(
     val customFolders: List<AppFolder> = emptyList(),
     val profiles: List<SmartProfile> = listOf(
         SmartProfile(id = "default", name = "Principal", isKidsMode = false),
-        SmartProfile(id = "kids", name = "Enfants", accentHex = 0xFF64B5F6, isKidsMode = true)
+        SmartProfile(id = "kids", name = "Enfants", accentHex = 0xFF38D9E8, isKidsMode = true)
     ),
     val activeProfileId: String = "default",
     val remoteShortcuts: List<RemoteShortcut> = emptyList(),
@@ -138,7 +138,7 @@ class UserPreferencesRepository(private val context: Context) {
             ?.let { runCatching { json.decodeFromString<List<AppFolder>>(it) }.getOrNull() } ?: emptyList()
         val defaultProfiles = listOf(
             SmartProfile(id = "default", name = "Principal", isKidsMode = false),
-            SmartProfile(id = "kids", name = "Enfants", accentHex = 0xFF64B5F6, isKidsMode = true)
+            SmartProfile(id = "kids", name = "Enfants", accentHex = 0xFF38D9E8, isKidsMode = true)
         )
         val profiles = prefs[Keys.PROFILES_JSON]
             ?.let { runCatching { json.decodeFromString<List<SmartProfile>>(it) }.getOrNull() }

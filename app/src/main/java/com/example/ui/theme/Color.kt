@@ -3,42 +3,43 @@ package com.example.ui.theme
 import androidx.compose.ui.graphics.Color
 
 // ============================================================================
-// Android TV & Tablet Palette — LILI8K Reborn: Midnight Indigo, Violet, Silver & Champagne
+// Android TV & Tablet Palette — LILI STUDIO « Aurora Glass » (2026-12)
+// Abyss green, glacier mint, arctic cyan, lemon light & pearl
 // ============================================================================
-val MidnightSapphire = Color(0xFF060814)
-val DeepNavy = Color(0xFF0E1122)
-val RoyalSapphire = Color(0xFF1B1538)
-val SapphireAccent = Color(0xFF8B5CF6)
-val LuminousBlue = Color(0xFFC4B5FD)
+val MidnightSapphire = Color(0xFF04120F)
+val DeepNavy = Color(0xFF071C18)
+val RoyalSapphire = Color(0xFF0C2A25)
+val SapphireAccent = Color(0xFF38D9E8)
+val LuminousBlue = Color(0xFF9FF3E4)
 
-val ChampagneGold = Color(0xFFE9CB80)
-val SoftGold = Color(0xFFF6E8BC)
-val BurnishedGold = Color(0xFFBFA054)
-val GoldBorderSubtle = Color(0x4DE9CB80)
-val GoldGlow = Color(0x408B5CF6)
+val ChampagneGold = Color(0xFFF3E27A)
+val SoftGold = Color(0xFFFBF6B8)
+val BurnishedGold = Color(0xFFC9B448)
+val GoldBorderSubtle = Color(0x4DF3E27A)
+val GoldGlow = Color(0x4038D9E8)
 
-val SoftBlueFocusFill = Color(0x368B5CF6)
-val SoftBlueFocusBorder = Color(0xD6C4B5FD)
-val SoftBlueFocusGlow = Color(0x668B5CF6)
+val SoftBlueFocusFill = Color(0x3838D9E8)
+val SoftBlueFocusBorder = Color(0xD69FF3E4)
+val SoftBlueFocusGlow = Color(0x6638D9E8)
 
-val PureIvory = Color(0xFFF7F5FF)
-val SilverMist = Color(0xFFC2CBE0)
-val SlateMuted = Color(0xFF8792AD)
+val PureIvory = Color(0xFFF4FBF8)
+val SilverMist = Color(0xFFBFD9D2)
+val SlateMuted = Color(0xFF7FA39B)
 
-val SurfaceGlass = Color(0xA6101326)
-val SurfaceGlassElevated = Color(0xD11B1836)
-val SurfaceCardDark = Color(0xBD12162B)
-val ScrimDark = Color(0xEB060814)
+val SurfaceGlass = Color(0xA6071C18)
+val SurfaceGlassElevated = Color(0xD10C2A25)
+val SurfaceCardDark = Color(0xBD081F1B)
+val ScrimDark = Color(0xEB04120F)
 
 val LiveCrimson = Color(0xFFF43F5E)
-val EmeraldSuccess = Color(0xFF10B981)
-val AmberWarning = Color(0xFFF59E0B)
+val EmeraldSuccess = Color(0xFF2FE0A2)
+val AmberWarning = Color(0xFFF3E27A)
 
 // ============================================================================
 // Phone Palettes — Touch-optimized & customizable per device
 // ============================================================================
 enum class PhoneColorPreset(val labelFr: String) {
-    OBSIDIAN_ROSE_GOLD("Velours & Or Rose"),
+    OBSIDIAN_ROSE_GOLD("Lagon Polaire & Citron"),
     EMERALD_PLATINUM("Émeraude & Platine"),
     CRIMSON_BRONZE("Rubis & Bronze")
 }
@@ -48,31 +49,31 @@ enum class PhoneBackdropStyle(val labelFr: String) {
     MINIMAL_VELVET("Velours Uni")
 }
 
-// Preset 1: Deep Velvet Obsidian & Rose Gold (Default Phone Theme)
-val PhoneObsidian = Color(0xFF0B0714)
-val PhonePlumSlate = Color(0xFF150D24)
-val PhoneAmethyst = Color(0xFF23173B)
-val PhoneRoseGold = Color(0xFFE8A87C)
-val PhoneRoseSoft = Color(0xFFFAD9C1)
-val PhoneCopperMuted = Color(0xFFB5764C)
-val PhoneRoseBorder = Color(0x59E8A87C)
-val PhonePearl = Color(0xFFFAF7FF)
-val PhoneLavenderMist = Color(0xFFD5CCE6)
-val PhoneSurfaceGlass = Color(0xAD130C22)
-val PhoneSurfaceGlassElevated = Color(0xCC1E1336)
-val PhoneSurfaceCard = Color(0xBF170F29)
-val PhoneAccentViolet = Color(0xFF8B5CF6)
+// Preset 1: Abyss Lagoon & Lemon Glass (Default Phone Theme)
+val PhoneObsidian = Color(0xFF04120F)
+val PhonePlumSlate = Color(0xFF071C18)
+val PhoneAmethyst = Color(0xFF0C2F2A)
+val PhoneRoseGold = Color(0xFFF3E27A)
+val PhoneRoseSoft = Color(0xFFFBF6B8)
+val PhoneCopperMuted = Color(0xFFC9B448)
+val PhoneRoseBorder = Color(0x59F3E27A)
+val PhonePearl = Color(0xFFF4FBF8)
+val PhoneLavenderMist = Color(0xFFC8E6DF)
+val PhoneSurfaceGlass = Color(0xAD071C18)
+val PhoneSurfaceGlassElevated = Color(0xCC0C2A25)
+val PhoneSurfaceCard = Color(0xBF09211D)
+val PhoneAccentViolet = Color(0xFF38D9E8)
 
-// Preset 2: Emerald Night & Platinum
-val PhoneEmeraldNight = Color(0xFF05100E)
-val PhoneEmeraldSlate = Color(0xFF0A1E1A)
-val PhoneEmeraldContainer = Color(0xFF12332C)
-val PhonePlatinum = Color(0xFF6EE7B7)
-val PhonePlatinumSoft = Color(0xFFD1FAE5)
-val PhonePlatinumBorder = Color(0x556EE7B7)
-val PhoneEmeraldGlass = Color(0xAD081916)
-val PhoneEmeraldGlassElevated = Color(0xCC0E2924)
-val PhoneEmeraldCard = Color(0xBF0B201C)
+// Preset 2: Glacier Night & Platinum
+val PhoneEmeraldNight = Color(0xFF031512)
+val PhoneEmeraldSlate = Color(0xFF06231E)
+val PhoneEmeraldContainer = Color(0xFF0B3A33)
+val PhonePlatinum = Color(0xFF7FEFE0)
+val PhonePlatinumSoft = Color(0xFFD6FBF4)
+val PhonePlatinumBorder = Color(0x557FEFE0)
+val PhoneEmeraldGlass = Color(0xAD051C19)
+val PhoneEmeraldGlassElevated = Color(0xCC0A2E29)
+val PhoneEmeraldCard = Color(0xBF08231F)
 
 // Preset 3: Crimson Velvet & Warm Bronze
 val PhoneCrimsonNight = Color(0xFF12060B)
