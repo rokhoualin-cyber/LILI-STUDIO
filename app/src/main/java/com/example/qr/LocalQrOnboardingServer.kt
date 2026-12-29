@@ -115,9 +115,13 @@ class LocalQrOnboardingServer(
                             """{"ok":false,"message":"Session QR invalide ou expirée"}"""
                         )
                     } else {
+                        System.err.println("[QR-DBG] token ok, parsing")
                         val draft = parseFormOrJson(body)
+                        System.err.println("[QR-DBG] parsed=" + draft)
                         if (draft != null && draft.serverUrl.isNotBlank()) {
-                            val accepted = runCatching { onSubscriptionReceived(draft) }.isSuccess
+                            System.err.println("[QR-DBG] calling callback")
+                        val accepted = runCatching { onSubscriptionReceived(draft) }.isSuccess
+                        System.err.println("[QR-DBG] callback done accepted=" + accepted)
                             writeHttpResponse(
                                 writer,
                                 if (accepted) 200 else 500,
@@ -158,12 +162,16 @@ class LocalQrOnboardingServer(
 
     private fun parseFormOrJson(body: String): SubscriptionDraft? {
         val trimmed = body.trim()
+        System.err.println("[QR-DBG] parseFormOrJson start len=" + trimmed.length)
         val draft: SubscriptionDraft = if (trimmed.startsWith("{")) {
+            System.err.println("[QR-DBG] before JSONObject")
             val obj = runCatching { org.json.JSONObject(trimmed) }.getOrNull()
+            System.err.println("[QR-DBG] after JSONObject obj=" + obj)
             val rawText = obj?.optString("rawText").orEmpty().ifBlank { obj?.optString("text").orEmpty() }
             if (rawText.isNotBlank()) {
                 draftFromRawText(rawText)
             } else {
+                System.err.println("[QR-DBG] before decode")
                 runCatching { json.decodeFromString<SubscriptionDraft>(trimmed) }.getOrNull()
             }
         } else {
@@ -185,13 +193,16 @@ class LocalQrOnboardingServer(
                 macAddress = params["macAddress"].orEmpty()
             )
         } ?: return null
+        System.err.println("[QR-DBG] after draft decode=" + draft)
         // If the fields are incomplete (pasted link/message, Stalker coller sans MAC, etc.)
         // try the universal parser on the raw URL or text.
+        System.err.println("[QR-DBG] before resolvedType")
         val complete = when (draft.resolvedType()) {
             com.example.data.model.SubscriptionType.XTREAM -> draft.serverUrl.isNotBlank() && draft.username.isNotBlank() && draft.password.isNotBlank()
             com.example.data.model.SubscriptionType.STALKER -> draft.serverUrl.isNotBlank() && draft.macAddress.isNotBlank()
             else -> draft.serverUrl.isNotBlank()
         }
+        System.err.println("[QR-DBG] complete=" + complete)
         if (complete) return draft
         return draftFromRawText(draft.serverUrl) ?: draft.takeIf { it.serverUrl.isNotBlank() }
     }
