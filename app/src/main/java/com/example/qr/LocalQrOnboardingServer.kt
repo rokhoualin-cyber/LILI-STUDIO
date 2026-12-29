@@ -150,7 +150,7 @@ class LocalQrOnboardingServer(
 
     private fun parseFormOrJson(body: String): SubscriptionDraft? {
         val trimmed = body.trim()
-        val draft: SubscriptionDraft? = if (trimmed.startsWith("{")) {
+        val draft: SubscriptionDraft = if (trimmed.startsWith("{")) {
             val obj = runCatching { org.json.JSONObject(trimmed) }.getOrNull()
             val rawText = obj?.optString("rawText").orEmpty().ifBlank { obj?.optString("text").orEmpty() }
             if (rawText.isNotBlank()) {
@@ -349,7 +349,7 @@ class LocalQrOnboardingServer(
         </body>
         </html>
     """.trimIndent()
-}
+
 
     private companion object {
         /** Universal subscription detector bundled for the LAN onboarding page. */
