@@ -63,9 +63,13 @@ class LocalQrOnboardingServer(
     }
 
     private fun handleClient(socket: Socket) {
+        System.err.println("[QR-DBG] handleClient enter")
         socket.use { s ->
+            runCatching { s.soTimeout = 10000 }
             val reader = BufferedReader(InputStreamReader(s.getInputStream(), Charsets.UTF_8))
+            System.err.println("[QR-DBG] before readLine")
             val requestLine = reader.readLine() ?: return
+            System.err.println("[QR-DBG] line=" + requestLine)
             val parts = requestLine.split(" ")
             val method = parts.getOrNull(0).orEmpty()
             val path = parts.getOrNull(1).orEmpty()
@@ -79,6 +83,7 @@ class LocalQrOnboardingServer(
                 }
             }
 
+            System.err.println("[QR-DBG] headers done len=" + contentLength)
             val body = if (contentLength > 0) {
                 val buf = CharArray(contentLength.coerceAtMost(32_768))
                 var readTotal = 0
@@ -90,6 +95,7 @@ class LocalQrOnboardingServer(
                 String(buf, 0, readTotal)
             } else ""
 
+            System.err.println("[QR-DBG] body read size=" + body.length + " method=" + method + " path=" + path)
             val writer = OutputStreamWriter(s.getOutputStream(), Charsets.UTF_8)
             when {
                 method == "GET" && path.substringBefore('?') == "/portal.js" -> {
@@ -134,7 +140,9 @@ class LocalQrOnboardingServer(
                 }
             }
             writer.flush()
+            System.err.println("[QR-DBG] flushed")
         }
+        System.err.println("[QR-DBG] socket closed")
     }
 
     private fun queryParam(requestTarget: String, key: String): String? {
