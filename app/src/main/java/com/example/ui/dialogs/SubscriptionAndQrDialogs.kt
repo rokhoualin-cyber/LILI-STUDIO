@@ -170,7 +170,7 @@ fun AddSubscriptionDialog(
                             errorText = if (pasted.isBlank()) {
                                 "Le presse-papiers est vide. Copiez d'abord votre lien ou vos informations IPTV."
                             } else {
-                                "Format non reconnu. Collez un lien M3U/M3U8, une URL Xtream avec identifiants, un JSON ou un lien lili8k://."
+                                "Format non reconnu. Collez un lien M3U/M3U8, une URL Xtream (get.php, player_api.php, xtream://), un portail Stalker avec adresse MAC, un message fournisseur, un JSON ou un lien lili8k://."
                             }
                         } else {
                             selectedType = runCatching {
@@ -191,7 +191,7 @@ fun AddSubscriptionDialog(
                     ),
                     modifier = Modifier.fillMaxWidth().height(46.dp)
                 ) {
-                    Text("Coller un abonnement depuis le presse-papiers", fontWeight = FontWeight.SemiBold)
+                    Text("Coller un abonnement (détection automatique)", fontWeight = FontWeight.SemiBold)
                 }
 
                 // Protocol selector
@@ -247,7 +247,24 @@ fun AddSubscriptionDialog(
 
                 LiliTextField(
                     value = serverUrl,
-                    onValueChange = { serverUrl = it },
+                    onValueChange = { value ->
+                        val pastedBlock = value.length - serverUrl.length > 20
+                        serverUrl = value
+                        if (pastedBlock) {
+                            val parsed = QrCodeUtils.parseSubscriptionPayload(value)
+                            if (parsed != null && parsed.serverUrl.isNotBlank() && parsed.serverUrl != value) {
+                                selectedType = runCatching {
+                                    SubscriptionType.valueOf(parsed.type.uppercase())
+                                }.getOrDefault(selectedType)
+                                if (parsed.name.isNotBlank()) name = parsed.name
+                                serverUrl = parsed.serverUrl
+                                if (parsed.username.isNotBlank()) username = parsed.username
+                                if (parsed.password.isNotBlank()) password = parsed.password
+                                if (parsed.macAddress.isNotBlank()) macAddress = parsed.macAddress
+                                errorText = null
+                            }
+                        }
+                    },
                     label = when (selectedType) {
                         SubscriptionType.XTREAM -> "URL du serveur Xtream"
                         SubscriptionType.M3U -> "Lien de la playlist M3U"

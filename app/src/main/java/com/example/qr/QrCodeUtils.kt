@@ -129,6 +129,34 @@ object QrCodeUtils {
             }
         }
 
+        // 2b. Universal detection: any pasted link or provider message
+        // (Xtream get.php/player_api.php/panel_api.php/stream URLs, xtream://, M3U/M3U8,
+        // Stalker portal + MAC, scheme-less host, labelled credentials, JSON/deep links).
+        UniversalSubscriptionParser.parse(text)?.let { parsed ->
+            if (parsed.type != "unknown") {
+                val playlist = parsed.type == "m3u" || parsed.type == "m3u8"
+                val server = if (playlist) parsed.playlistUrl.ifBlank { parsed.server } else parsed.server
+                if (server.isNotBlank()) {
+                    val fallbackName = runCatching {
+                        URI(if (server.startsWith("http", true)) server else "http://" + server).host
+                    }.getOrNull().orEmpty()
+                    return SubscriptionDraft(
+                        name = parsed.name.ifBlank { fallbackName.ifBlank { "Abonnement QR" } },
+                        type = when (parsed.type) {
+                            "xtream" -> "XTREAM"
+                            "stalker" -> "STALKER"
+                            "m3u8" -> "M3U8"
+                            else -> "M3U"
+                        },
+                        serverUrl = server,
+                        username = parsed.username,
+                        password = parsed.password,
+                        macAddress = parsed.mac
+                    )
+                }
+            }
+        }
+
         // 3. Direct HTTP/HTTPS URL (M3U / M3U8 or Xtream get.php / player_api.php / xmltv.php URL)
         if (text.startsWith("http://", ignoreCase = true) || text.startsWith("https://", ignoreCase = true)) {
             val uri = runCatching { URI(text) }.getOrNull() ?: return null
