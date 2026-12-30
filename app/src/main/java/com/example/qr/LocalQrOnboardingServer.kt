@@ -63,13 +63,9 @@ class LocalQrOnboardingServer(
     }
 
     private fun handleClient(socket: Socket) {
-        System.err.println("[QR-DBG] handleClient enter")
         socket.use { s ->
-            runCatching { s.soTimeout = 10000 }
             val reader = BufferedReader(InputStreamReader(s.getInputStream(), Charsets.UTF_8))
-            System.err.println("[QR-DBG] before readLine")
             val requestLine = reader.readLine() ?: return
-            System.err.println("[QR-DBG] line=" + requestLine)
             val parts = requestLine.split(" ")
             val method = parts.getOrNull(0).orEmpty()
             val path = parts.getOrNull(1).orEmpty()
@@ -83,7 +79,6 @@ class LocalQrOnboardingServer(
                 }
             }
 
-            System.err.println("[QR-DBG] headers done len=" + contentLength)
             val body = if (contentLength > 0) {
                 val buf = CharArray(contentLength.coerceAtMost(32_768))
                 var readTotal = 0
@@ -95,7 +90,6 @@ class LocalQrOnboardingServer(
                 String(buf, 0, readTotal)
             } else ""
 
-            System.err.println("[QR-DBG] body read size=" + body.length + " method=" + method + " path=" + path)
             val writer = OutputStreamWriter(s.getOutputStream(), Charsets.UTF_8)
             when {
                 method == "GET" && path.substringBefore('?') == "/portal.js" -> {
@@ -115,13 +109,9 @@ class LocalQrOnboardingServer(
                             """{"ok":false,"message":"Session QR invalide ou expirée"}"""
                         )
                     } else {
-                        System.err.println("[QR-DBG] token ok, parsing")
                         val draft = parseFormOrJson(body)
-                        System.err.println("[QR-DBG] parsed=" + draft)
                         if (draft != null && draft.serverUrl.isNotBlank()) {
-                            System.err.println("[QR-DBG] calling callback")
-                        val accepted = runCatching { onSubscriptionReceived(draft) }.isSuccess
-                        System.err.println("[QR-DBG] callback done accepted=" + accepted)
+                            val accepted = runCatching { onSubscriptionReceived(draft) }.isSuccess
                             writeHttpResponse(
                                 writer,
                                 if (accepted) 200 else 500,
@@ -144,9 +134,7 @@ class LocalQrOnboardingServer(
                 }
             }
             writer.flush()
-            System.err.println("[QR-DBG] flushed")
         }
-        System.err.println("[QR-DBG] socket closed")
     }
 
     private fun queryParam(requestTarget: String, key: String): String? {
@@ -162,49 +150,73 @@ class LocalQrOnboardingServer(
 
     private fun parseFormOrJson(body: String): SubscriptionDraft? {
         val trimmed = body.trim()
-        System.err.println("[QR-DBG] parseFormOrJson start len=" + trimmed.length)
+        if (trimmed.isEmpty()) return null
         val draft: SubscriptionDraft = if (trimmed.startsWith("{")) {
-            System.err.println("[QR-DBG] before JSONObject")
-            val obj = runCatching { org.json.JSONObject(trimmed) }.getOrNull()
-            System.err.println("[QR-DBG] after JSONObject obj=" + obj)
-            val rawText = obj?.optString("rawText").orEmpty().ifBlank { obj?.optString("text").orEmpty() }
+            val rawText = jsonStringField(trimmed, "rawText").ifBlank { jsonStringField(trimmed, "text") }
             if (rawText.isNotBlank()) {
-                draftFromRawText(rawText)
+                draftFromRawText(rawText) ?: return null
             } else {
-                System.err.println("[QR-DBG] before decode")
-                runCatching { json.decodeFromString<SubscriptionDraft>(trimmed) }.getOrNull()
+                runCatching { json.decodeFromString<SubscriptionDraft>(trimmed) }.getOrNull() ?: return null
             }
         } else {
             val params = trimmed.split("&").mapNotNull { pair ->
                 val idx = pair.indexOf('=')
                 if (idx <= 0) null else {
-                    val k = URLDecoder.decode(pair.substring(0, idx), "UTF-8")
-                    val v = URLDecoder.decode(pair.substring(idx + 1), "UTF-8")
+                    val k = runCatching { URLDecoder.decode(pair.substring(0, idx), "UTF-8") }.getOrDefault(pair.substring(0, idx))
+                    val v = runCatching { URLDecoder.decode(pair.substring(idx + 1), "UTF-8") }.getOrDefault(pair.substring(idx + 1))
                     k to v
                 }
             }.toMap()
-            val server = params["serverUrl"] ?: params["rawText"] ?: return null
-            SubscriptionDraft(
-                name = params["name"].orEmpty().ifBlank { "Abonnement Mobile" },
-                type = params["type"].orEmpty().ifBlank { "XTREAM" },
-                serverUrl = server,
-                username = params["username"].orEmpty(),
-                password = params["password"].orEmpty(),
-                macAddress = params["macAddress"].orEmpty()
-            )
-        } ?: return null
-        System.err.println("[QR-DBG] after draft decode=" + draft)
+            val rawText = params["rawText"] ?: params["text"] ?: params["payload"] ?: ""
+            if (rawText.isNotBlank() && params["serverUrl"].isNullOrBlank()) {
+                draftFromRawText(rawText) ?: return null
+            } else {
+                val server = params["serverUrl"] ?: params["url"] ?: return null
+                SubscriptionDraft(
+                    name = params["name"].orEmpty().ifBlank { "Abonnement Mobile" },
+                    type = params["type"].orEmpty().ifBlank { "XTREAM" },
+                    serverUrl = server,
+                    username = params["username"].orEmpty(),
+                    password = params["password"].orEmpty(),
+                    macAddress = params["macAddress"].orEmpty()
+                )
+            }
+        }
         // If the fields are incomplete (pasted link/message, Stalker coller sans MAC, etc.)
         // try the universal parser on the raw URL or text.
-        System.err.println("[QR-DBG] before resolvedType")
         val complete = when (draft.resolvedType()) {
             com.example.data.model.SubscriptionType.XTREAM -> draft.serverUrl.isNotBlank() && draft.username.isNotBlank() && draft.password.isNotBlank()
             com.example.data.model.SubscriptionType.STALKER -> draft.serverUrl.isNotBlank() && draft.macAddress.isNotBlank()
             else -> draft.serverUrl.isNotBlank()
         }
-        System.err.println("[QR-DBG] complete=" + complete)
         if (complete) return draft
         return draftFromRawText(draft.serverUrl) ?: draft.takeIf { it.serverUrl.isNotBlank() }
+    }
+
+    /** Extracts a string field (top-level or nested) from JSON without org.json, which is unavailable in JVM unit tests. */
+    private fun jsonStringField(jsonText: String, field: String): String {
+        return runCatching {
+            val root = Json.parseToJsonElement(jsonText)
+            fun find(element: kotlinx.serialization.json.JsonElement, depth: Int): String? {
+                if (depth > 4) return null
+                val obj = element as? kotlinx.serialization.json.JsonObject ?: return null
+                val direct = obj[field] as? kotlinx.serialization.json.JsonPrimitive
+                if (direct != null && direct.isString) return direct.content
+                for ((_, value) in obj) {
+                    if (value is kotlinx.serialization.json.JsonObject) {
+                        val nested = find(value, depth + 1)
+                        if (!nested.isNullOrBlank()) return nested
+                    } else if (value is kotlinx.serialization.json.JsonArray) {
+                        for (item in value) {
+                            val nested = find(item, depth + 1)
+                            if (!nested.isNullOrBlank()) return nested
+                        }
+                    }
+                }
+                return null
+            }
+            find(root, 0).orEmpty()
+        }.getOrDefault("")
     }
 
     private fun draftFromRawText(raw: String): SubscriptionDraft? {
