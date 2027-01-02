@@ -212,13 +212,21 @@ class Lili8kEndToEndVerificationTest {
             val parsed = URL(urlStr!!)
             val base = "http://127.0.0.1:${parsed.port}"
 
-            // Verify mobile HTML portal responds 200
+            // Verify mobile HTML portal responds 200 on the LILI STUDIO path
             val token = parsed.query.substringAfter("t=")
-            val getConn = (URL("$base/lili8k?t=$token").openConnection() as HttpURLConnection)
+            assertTrue("LILI STUDIO QR token must be a 128-bit hex secret", Regex("[a-f0-9]{32}").matches(token))
+            assertTrue("QR must point to the LILI STUDIO portal", parsed.path.startsWith("/lilistudio"))
+            val getConn = (URL("$base${parsed.file}").openConnection() as HttpURLConnection)
             assertEquals(200, getConn.responseCode)
             val html = getConn.inputStream.bufferedReader().readText()
             assertTrue(html.contains("LILI"))
+            assertTrue(html.contains("STUDIO"))
             getConn.disconnect()
+
+            // Invalid token must be rejected
+            val badGet = (URL("$base/lilistudio?t=deadbeef").openConnection() as HttpURLConnection)
+            assertEquals(403, badGet.responseCode)
+            badGet.disconnect()
 
             // Verify POST /api/subscribe delivers SubscriptionDraft
             val postConn = (URL("$base/api/subscribe?t=$token").openConnection() as HttpURLConnection).apply {
@@ -235,6 +243,16 @@ class Lili8kEndToEndVerificationTest {
             assertEquals("Salon TV", draft.name)
             assertEquals(SubscriptionType.STALKER, draft.resolvedType())
             assertEquals("00:1A:79:AA:BB:CC", draft.macAddress)
+
+            // The same pairing token is single-use: replaying the POST must be refused
+            val replayConn = (URL("$base/api/subscribe?t=$token").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+            }
+            replayConn.outputStream.use { it.write(payload.toByteArray()) }
+            assertEquals(409, replayConn.responseCode)
+            replayConn.disconnect()
         } finally {
             server.stop()
             scope.cancel()

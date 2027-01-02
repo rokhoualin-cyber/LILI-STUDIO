@@ -499,7 +499,7 @@ fun QrOnboardingDialog(
                     ) {
                         Image(
                             bitmap = qrBitmap,
-                            contentDescription = "QR Code d'ajout d'abonnement LILI8K",
+                            contentDescription = "QR Code d'ajout d'abonnement LILI STUDIO",
                             modifier = Modifier
                                 .padding(12.dp)
                                 .size(220.dp)
@@ -544,8 +544,14 @@ fun ShareSubscriptionQrDialog(
     onDismiss: () -> Unit
 ) {
     val palette = LiliTheme.colors
-    val payload = remember(subscription) { QrCodeUtils.encodeSubscriptionPayload(subscription) }
-    val qrBitmap = remember(payload) { QrCodeUtils.generateQrBitmap(payload, 520) }
+    var sharePassphrase by remember { mutableStateOf("") }
+    var showQr by remember { mutableStateOf(false) }
+    val payload = remember(subscription, showQr, sharePassphrase) {
+        if (showQr && sharePassphrase.length >= QrCodeUtils.MIN_SHARE_PASSPHRASE_LENGTH) {
+            QrCodeUtils.encodeEncryptedSubscriptionPayload(subscription, sharePassphrase).getOrNull()
+        } else null
+    }
+    val qrBitmap = remember(payload) { payload?.let { QrCodeUtils.generateQrBitmap(it, 520) } }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -559,7 +565,9 @@ fun ShareSubscriptionQrDialog(
             )
         ) {
             Column(
-                modifier = Modifier.padding(24.dp),
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
@@ -570,11 +578,30 @@ fun ShareSubscriptionQrDialog(
                     textAlign = TextAlign.Center
                 )
                 Text(
-                    text = "Scannez ce code depuis un autre appareil LILI8K pour importer cet abonnement instantanément.",
+                    text = "Le QR LILI STUDIO est chiffré (AES-256-GCM) : les identifiants et le lien du serveur n'apparaissent jamais en clair. Communiquez le mot de passe séparément du QR.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = palette.textSecondary,
                     textAlign = TextAlign.Center
                 )
+                LiliTextField(
+                    value = sharePassphrase,
+                    onValueChange = {
+                        sharePassphrase = it
+                        showQr = false
+                    },
+                    label = "Mot de passe temporaire du QR (min. ${QrCodeUtils.MIN_SHARE_PASSPHRASE_LENGTH} caractères)",
+                    placeholder = "Mot de passe temporaire"
+                )
+                Button(
+                    onClick = { showQr = true },
+                    enabled = sharePassphrase.length >= QrCodeUtils.MIN_SHARE_PASSPHRASE_LENGTH,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.primary,
+                        contentColor = palette.background
+                    )
+                ) {
+                    Text("Générer le QR chiffré", fontWeight = FontWeight.Bold)
+                }
                 if (qrBitmap != null) {
                     Surface(
                         color = palette.textPrimary,
@@ -583,12 +610,18 @@ fun ShareSubscriptionQrDialog(
                     ) {
                         Image(
                             bitmap = qrBitmap,
-                            contentDescription = "QR Code de partage",
+                            contentDescription = "QR Code de partage chiffré",
                             modifier = Modifier
                                 .padding(10.dp)
                                 .size(210.dp)
                         )
                     }
+                    Text(
+                        text = "À scanner depuis LILI STUDIO puis saisir le même mot de passe. Générez un nouveau QR après chaque partage.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textSecondary,
+                        textAlign = TextAlign.Center
+                    )
                 }
                 Button(
                     onClick = onDismiss,
@@ -622,6 +655,30 @@ fun QrScannerDialog(
     var manualText by remember { mutableStateOf("") }
     val handled = remember { AtomicBoolean(false) }
     var boundCameraProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+    var pendingEncrypted by remember { mutableStateOf<String?>(null) }
+    var sharePassphrase by remember { mutableStateOf("") }
+    var sharePassphraseError by remember { mutableStateOf<String?>(null) }
+
+    fun consumeScannedText(raw: String) {
+        val text = raw.trim()
+        if (text.isEmpty()) return
+        if (QrCodeUtils.isEncryptedSharePayload(text)) {
+            pendingEncrypted = text
+            sharePassphrase = ""
+            sharePassphraseError = null
+            scanError = null
+            runCatching { boundCameraProvider?.unbindAll() }
+            return
+        }
+        val draft = QrCodeUtils.parseSubscriptionPayload(text)
+        if (draft != null) {
+            if (handled.compareAndSet(false, true)) {
+                onSubscriptionScanned(draft)
+            }
+        } else {
+            scanError = "Format non reconnu. Collez une URL M3U/M3U8, un JSON ou un lien LILI STUDIO."
+        }
+    }
 
     DisposableEffect(boundCameraProvider) {
         onDispose {
@@ -653,9 +710,8 @@ fun QrScannerDialog(
             }.getOrNull()
 
             val decoded = bitmap?.let { QrCodeUtils.decodeQrFromBitmap(it) }
-            val draft = decoded?.let { QrCodeUtils.parseSubscriptionPayload(it) }
-            if (draft != null) {
-                onSubscriptionScanned(draft)
+            if (decoded != null) {
+                consumeScannedText(decoded)
             } else {
                 scanError = "Aucun QR Code IPTV valide détecté dans cette image."
             }
@@ -746,9 +802,21 @@ fun QrScannerDialog(
                                                         }
                                                     }
                                                     val text = QrCodeUtils.decodeQrFromYuv(bytes, width, height)
-                                                    val draft = text?.let { QrCodeUtils.parseSubscriptionPayload(it) }
-                                                    if (draft != null && handled.compareAndSet(false, true)) {
-                                                        previewView.post { onSubscriptionScanned(draft) }
+                                                    if (text != null && QrCodeUtils.isEncryptedSharePayload(text)) {
+                                                        if (handled.compareAndSet(false, true)) {
+                                                            previewView.post {
+                                                                pendingEncrypted = text
+                                                                sharePassphrase = ""
+                                                                sharePassphraseError = null
+                                                                scanError = null
+                                                                runCatching { boundCameraProvider?.unbindAll() }
+                                                            }
+                                                        }
+                                                    } else {
+                                                        val draft = text?.let { QrCodeUtils.parseSubscriptionPayload(it) }
+                                                        if (draft != null && handled.compareAndSet(false, true)) {
+                                                            previewView.post { onSubscriptionScanned(draft) }
+                                                        }
                                                     }
                                                 }
                                             }
@@ -828,8 +896,8 @@ fun QrScannerDialog(
                 LiliTextField(
                     value = manualText,
                     onValueChange = { manualText = it },
-                    label = "Ou coller un lien / code lili8k://",
-                    placeholder = "https://...m3u8 ou lili8k://subscribe?..."
+                    label = "Ou coller un lien / code lilistudio://",
+                    placeholder = "https://...m3u8 ou lilistudio://subscribe?..."
                 )
 
                 if (scanError != null) {
@@ -838,12 +906,7 @@ fun QrScannerDialog(
 
                 Button(
                     onClick = {
-                        val draft = QrCodeUtils.parseSubscriptionPayload(manualText)
-                        if (draft != null) {
-                            onSubscriptionScanned(draft)
-                        } else {
-                            scanError = "Format non reconnu. Collez une URL M3U/M3U8, un JSON ou un lien lili8k://."
-                        }
+                        consumeScannedText(manualText)
                     },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = palette.primary,
@@ -852,6 +915,51 @@ fun QrScannerDialog(
                     modifier = Modifier.fillMaxWidth().height(48.dp)
                 ) {
                     Text("Importer", fontWeight = FontWeight.Bold)
+                }
+
+                pendingEncrypted?.let {
+                    Text(
+                        text = "QR LILI STUDIO chiffré détecté. Saisissez le mot de passe communiqué séparément pour déchiffrer l'abonnement.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textSecondary
+                    )
+                    LiliTextField(
+                        value = sharePassphrase,
+                        onValueChange = {
+                            sharePassphrase = it
+                            sharePassphraseError = null
+                        },
+                        label = "Mot de passe du QR chiffré",
+                        placeholder = "Mot de passe",
+                        isPassword = true
+                    )
+                    if (sharePassphraseError != null) {
+                        Text(
+                            sharePassphraseError.orEmpty(),
+                            color = palette.liveBadge,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                    Button(
+                        onClick = {
+                            val draft = QrCodeUtils.decodeEncryptedSubscriptionPayload(pendingEncrypted.orEmpty(), sharePassphrase)
+                            if (draft != null) {
+                                pendingEncrypted = null
+                                sharePassphrase = ""
+                                onSubscriptionScanned(draft)
+                            } else {
+                                sharePassphraseError = "Mot de passe incorrect ou QR endommagé. Vérifiez le code et réessayez."
+                            }
+                        },
+                        enabled = sharePassphrase.isNotBlank(),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.primary,
+                            contentColor = palette.background
+                        ),
+                        modifier = Modifier.fillMaxWidth().height(48.dp)
+                    ) {
+                        Text("Déchiffrer l'abonnement", fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }
@@ -928,7 +1036,7 @@ fun UpdateAvailableDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = "Nouvelle mise à jour LILI8K",
+                    text = "Nouvelle mise à jour LILI STUDIO",
                     style = MaterialTheme.typography.headlineMedium,
                     color = palette.primary
                 )
